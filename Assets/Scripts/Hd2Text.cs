@@ -19,16 +19,18 @@ public class Hd2Text : MonoBehaviour
 {
     const int LegacyDefaultSize = 13;
 
-    string textValue = "";
-    Color colorValue = Color.white;
-    int fontSizeValue;
-    float characterSizeValue = 1f;
-    TextAnchor anchorValue = TextAnchor.UpperLeft;
-    TextAlignment alignmentValue = TextAlignment.Left;
-    FontStyle fontStyleValue = FontStyle.Normal;
-    bool richTextValue = true;
-    bool overlayValue;
-    TextMeshPro tmp;
+    // Serialized so a copy (Instantiate of a gun template, a prefab) keeps the settings and
+    // points at its own copied "Text" child instead of building a second one at default size.
+    [SerializeField, HideInInspector] string textValue = "";
+    [SerializeField, HideInInspector] Color colorValue = Color.white;
+    [SerializeField, HideInInspector] int fontSizeValue;
+    [SerializeField, HideInInspector] float characterSizeValue = 1f;
+    [SerializeField, HideInInspector] TextAnchor anchorValue = TextAnchor.UpperLeft;
+    [SerializeField, HideInInspector] TextAlignment alignmentValue = TextAlignment.Left;
+    [SerializeField, HideInInspector] FontStyle fontStyleValue = FontStyle.Normal;
+    [SerializeField, HideInInspector] bool richTextValue = true;
+    [SerializeField, HideInInspector] bool overlayValue;
+    [SerializeField, HideInInspector] TextMeshPro tmp;
     bool dirty = true;
 
     static Material overlayMaterial;
@@ -134,6 +136,21 @@ public class Hd2Text : MonoBehaviour
     {
         if (tmp != null)
             return;
+
+        // A copy made before the reference was serialized: reuse its "Text" child.
+        for (int i = 0; i < transform.childCount; i++)
+        {
+            Transform existing = transform.GetChild(i);
+            var found = existing.name == "Text" ? existing.GetComponent<TextMeshPro>() : null;
+            if (found == null)
+                continue;
+            tmp = found;
+            tmp.color = colorValue;
+            tmp.transform.localScale = Vector3.one * characterSizeValue;
+            dirty = true;
+            Apply();
+            return;
+        }
 
         var child = new GameObject("Text");
         child.layer = gameObject.layer;

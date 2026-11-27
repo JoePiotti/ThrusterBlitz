@@ -48,7 +48,29 @@ public static class Hd2Passthrough
             data.renderPostProcessing = false;
 
         HideShell(cabin);
+        Diagnose(view);
         return true;
+    }
+
+    // ---- Diagnostics (adb logcat -s Unity | grep Hd2Passthrough) ----
+    // Logs the AR session state as it changes, and a few seconds in whether the camera
+    // (passthrough) subsystem is running and how the menu camera clears.
+    static bool watching;
+
+    static void Diagnose(Camera view)
+    {
+        var loader = UnityEngine.XR.Management.XRGeneralSettings.Instance != null && UnityEngine.XR.Management.XRGeneralSettings.Instance.Manager != null
+            ? UnityEngine.XR.Management.XRGeneralSettings.Instance.Manager.activeLoader
+            : null;
+        Debug.Log("Hd2Passthrough: begin. loader=" + (loader != null ? loader.name : "none") + " ARSession.state=" + ARSession.state);
+        if (!watching)
+        {
+            watching = true;
+            ARSession.stateChanged += e => Debug.Log("Hd2Passthrough: AR session state " + e.state + " (reason " + ARSession.notTrackingReason + ")");
+        }
+
+        if (view.gameObject.GetComponent<Hd2PassthroughProbe>() == null)
+            view.gameObject.AddComponent<Hd2PassthroughProbe>();
     }
 
     static void HideShell(Transform cabin)
