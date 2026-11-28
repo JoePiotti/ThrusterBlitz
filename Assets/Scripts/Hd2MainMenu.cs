@@ -554,6 +554,15 @@ public class Hd2MainMenu : MonoBehaviour
             scaler = root.AddComponent<CanvasScaler>();
         scaler.dynamicPixelsPerUnit = 10f;
         panel = root.GetComponent<RectTransform>();
+        // The layout is built in a fixed 1600 x 950 pixel space. If the screen was resized in
+        // the scene by its width/height (Rect Tool) rather than its scale, keep that world size
+        // by folding the change into the scale.
+        Vector2 drawn = panel.sizeDelta;
+        if (drawn.x > 1f && drawn.y > 1f && (Mathf.Abs(drawn.x - PixelsWide) > 0.5f || Mathf.Abs(drawn.y - PixelsHigh) > 0.5f))
+        {
+            Vector3 scale = root.transform.localScale;
+            root.transform.localScale = new Vector3(scale.x * drawn.x / PixelsWide, scale.y * drawn.y / PixelsHigh, scale.z);
+        }
         panel.sizeDelta = new Vector2(PixelsWide, PixelsHigh);
         var background = root.GetComponent<Image>();
         if (background == null)
