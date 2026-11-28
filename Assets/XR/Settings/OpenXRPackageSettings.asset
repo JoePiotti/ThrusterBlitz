@@ -83,7 +83,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6096094d69d82cc40947df806f66ab34, type: 3}
   m_Name: OpenXRCompositionLayersFeature Android
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.Features.CompositionLayers.OpenXRCompositionLayersFeature
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Composition Layers Support
   version: 1.0.0
   featureIdInternal: com.unity.openxr.feature.compositionlayers
@@ -2747,7 +2747,11 @@ MonoBehaviour:
   m_Name: Standalone
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
+  - {fileID: -7174769333455721402}
+  - {fileID: 5973110788150527956}
+  - {fileID: 7657126858154750251}
   - {fileID: -3952872337487902621}
+  - {fileID: 1119722681937668979}
   - {fileID: 8494587047302675608}
   - {fileID: -4465507587035752402}
   - {fileID: -2455190787011738849}
@@ -2758,6 +2762,18 @@ MonoBehaviour:
   - {fileID: 6452407077883518505}
   - {fileID: 5959949958492931953}
   - {fileID: -5474628969573344606}
+  - {fileID: -9218639609209920616}
+  - {fileID: 7065780254643218893}
+  - {fileID: -3853721288521156134}
+  - {fileID: -1635751988583391967}
+  - {fileID: 5110032742603058603}
+  - {fileID: -1608287959657001460}
+  - {fileID: -532212154529639376}
+  - {fileID: 7856462517930860679}
+  - {fileID: -1670452501795764094}
+  - {fileID: 1241038614661024049}
+  - {fileID: 2544803009861269643}
+  - {fileID: -946121992362173637}
   - {fileID: 5687764140325234130}
   - {fileID: -5126420174764003636}
   - {fileID: 4785550340470436830}
@@ -2766,22 +2782,6 @@ MonoBehaviour:
   - {fileID: -6098135037482436776}
   - {fileID: -6105719201918965198}
   - {fileID: -6467526275154341004}
-  - {fileID: 5973110788150527956}
-  - {fileID: 7657126858154750251}
-  - {fileID: 1119722681937668979}
-  - {fileID: 1241038614661024049}
-  - {fileID: 2544803009861269643}
-  - {fileID: -9218639609209920616}
-  - {fileID: -1635751988583391967}
-  - {fileID: 5110032742603058603}
-  - {fileID: -532212154529639376}
-  - {fileID: -3853721288521156134}
-  - {fileID: 7065780254643218893}
-  - {fileID: -7174769333455721402}
-  - {fileID: -1670452501795764094}
-  - {fileID: -946121992362173637}
-  - {fileID: -1608287959657001460}
-  - {fileID: 7856462517930860679}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
