@@ -230,6 +230,12 @@ public class Hd2UserMenu : MonoBehaviour
         if (!value)
             return;
 
+        // Always opens on the scoreboard, whatever tab it was closed on.
+        ShowGame();
+        // The UI layer is redrawn in color over the black-and-white death view.
+        if (canvas != null)
+            SetLayer(canvas.transform, Hd2GrayscaleFeature.MenuLayer);
+
         var cam = OwnerCamera();
         if (cam == null)
             return;
@@ -879,12 +885,14 @@ public class Hd2UserMenu : MonoBehaviour
                 ? new Color(0.22f, 0.24f, 0.28f, 1f)
                 : Hd2Locomotion.ArmorOf(data.Team);
             FontStyles style = data.IsYou ? FontStyles.Bold : FontStyles.Normal;
-            SetCell(row, 0, data.Rank.ToString(), style);
-            SetCell(row, 1, data.Name, style);
-            SetCell(row, 2, data.Kills.ToString(), style);
-            SetCell(row, 3, data.Deaths.ToString(), style);
-            SetCell(row, 4, data.Streak.ToString(), style);
-            SetCell(row, 5, data.Score.ToString(), style);
+            // Dead fighters' rows read in gray (the red X stays red).
+            Color ink = data.Dead ? DeadInk : Color.white;
+            SetCell(row, 0, data.Rank.ToString(), style, ink);
+            SetCell(row, 1, data.Name, style, ink);
+            SetCell(row, 2, data.Kills.ToString(), style, ink);
+            SetCell(row, 3, data.Deaths.ToString(), style, ink);
+            SetCell(row, 4, data.Streak.ToString(), style, ink);
+            SetCell(row, 5, data.Score.ToString(), style, ink);
             if (row.dead.gameObject.activeSelf != data.Dead)
                 row.dead.gameObject.SetActive(data.Dead);
         }
@@ -896,9 +904,21 @@ public class Hd2UserMenu : MonoBehaviour
         }
     }
 
-    static void SetCell(ScoreRow row, int column, string value, FontStyles style)
+    static readonly Color DeadInk = new Color(0.62f, 0.62f, 0.62f, 1f);
+
+    static void SetLayer(Transform root, int layer)
+    {
+        if (root.gameObject.layer != layer)
+            root.gameObject.layer = layer;
+        for (int i = 0; i < root.childCount; i++)
+            SetLayer(root.GetChild(i), layer);
+    }
+
+    static void SetCell(ScoreRow row, int column, string value, FontStyles style, Color ink)
     {
         TMP_Text cell = row.cells[column];
+        if (cell.color != ink)
+            cell.color = ink;
         if (cell.text != value)
             cell.text = value;
         if (cell.fontStyle != style)

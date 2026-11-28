@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal;
 /// <summary>
 /// Turns the view black and white while Active (a player out for the rest of an
 /// Elimination round). Players and bots stay in color so their team can still be told
-/// apart for call-outs; they are drawn again over the gray image, tested against the
+/// apart for call-outs, and the player menu stays in color; they are drawn again over the gray image, tested against the
 /// scene depth so walls still hide them. Added to URP-Renderer. It adds no pass at all
 /// while inactive, so it costs nothing in normal play on Quest.
 /// </summary>
@@ -16,6 +16,9 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
 {
     /// <summary>Rendering layer bit given to every player and bot renderer while gray.</summary>
     public const uint CharacterLayer = 1u << 7;
+
+    /// <summary>GameObject layer (built-in "UI") of the player menu, redrawn in color while gray.</summary>
+    public const int MenuLayer = 5;
 
     static bool active;
 
@@ -68,6 +71,7 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
         class ColorData
         {
             public RendererListHandle list;
+            public RendererListHandle menu;
         }
 
         public GrayscalePass(Material material)
@@ -123,15 +127,25 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
             DrawingSettings drawing = RenderingUtils.CreateDrawingSettings(tags, rendering, camera, lights, SortingCriteria.CommonOpaque);
             var filtering = new FilteringSettings(RenderQueueRange.all, ~0, CharacterLayer);
             RendererListHandle list = renderGraph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
+            // The player menu (world-space UI) goes over the gray image in color too.
+            DrawingSettings menuDrawing = RenderingUtils.CreateDrawingSettings(tags, rendering, camera, lights, SortingCriteria.CommonTransparent);
+            var menuFiltering = new FilteringSettings(RenderQueueRange.transparent, 1 << MenuLayer);
+            RendererListHandle menu = renderGraph.CreateRendererList(new RendererListParams(rendering.cullResults, menuDrawing, menuFiltering));
 
             using (var builder = renderGraph.AddRasterRenderPass<ColorData>("Hd2 Grayscale Characters", out var data))
             {
                 data.list = list;
+                data.menu = menu;
                 builder.UseRendererList(list);
+                builder.UseRendererList(menu);
                 builder.UseAllGlobalTextures(true);
                 builder.SetRenderAttachment(destination, 0, AccessFlags.Write);
                 builder.SetRenderAttachmentDepth(depth, AccessFlags.Write);
-                builder.SetRenderFunc((ColorData d, RasterGraphContext context) => context.cmd.DrawRendererList(d.list));
+                builder.SetRenderFunc((ColorData d, RasterGraphContext context) =>
+                {
+                    context.cmd.DrawRendererList(d.list);
+                    context.cmd.DrawRendererList(d.menu);
+                });
             }
         }
     }
