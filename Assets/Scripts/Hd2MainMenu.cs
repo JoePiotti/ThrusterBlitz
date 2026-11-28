@@ -22,6 +22,7 @@ public class Hd2MainMenu : MonoBehaviour
     const float PageLeft = TabWidth + 40f;
     const float PageWidth = PixelsWide - PageLeft - 32f;
     const string MapScene = "Shootout";
+    const string PayloadRaceScene = "PayloadRace";
 
     static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.09f, 0.97f);
     static readonly Color OffColor = new Color(0.14f, 0.17f, 0.23f, 1f);
@@ -60,6 +61,7 @@ public class Hd2MainMenu : MonoBehaviour
         public int players;
         public int capacity;
         public bool online;
+        public string modeLabel; // shown instead of the mode's name (test maps)
     }
 
     sealed class KeyCap
@@ -651,6 +653,8 @@ public class Hd2MainMenu : MonoBehaviour
             new Server { name = "Practice Arena 2", map = MapScene, mode = Hd2GameMode.Mode.Elimination, players = 1, capacity = 10 },
             new Server { name = "Practice Arena 3", map = MapScene, mode = Hd2GameMode.Mode.ControlPoint, players = 1, capacity = 10 },
             new Server { name = "hd2-test (online)", map = MapScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = -1, capacity = 10, online = true },
+            // Work-in-progress map, offline only, for feeling out its scale.
+            new Server { name = "Payload Race (test)", map = PayloadRaceScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Payload Race" },
         };
 
         for (int r = 0; r < servers.Count; r++)
@@ -661,7 +665,7 @@ public class Hd2MainMenu : MonoBehaviour
             Place(row.rectTransform, 0f, y, PageWidth, 68f);
             Cell(row.rectTransform, server.name, columns[0]);
             Cell(row.rectTransform, server.map, columns[1]);
-            Cell(row.rectTransform, ModeLabel(server.mode), columns[2]);
+            Cell(row.rectTransform, string.IsNullOrEmpty(server.modeLabel) ? ModeLabel(server.mode) : server.modeLabel, columns[2]);
             Cell(row.rectTransform, server.players < 0 ? "? / " + server.capacity : server.players + " / " + server.capacity, columns[3]);
             bool full = server.players >= server.capacity;
             if (full)
@@ -678,7 +682,7 @@ public class Hd2MainMenu : MonoBehaviour
         }
 
         status = MakeText(page, "", 22, TextAnchor.MiddleLeft, new Color(1f, 0.86f, 0.4f, 1f));
-        Place(status.rectTransform, 0f, -420f, PageWidth - 300f, 40f);
+        Place(status.rectTransform, 0f, -104f - servers.Count * 76f - 4f, PageWidth - 300f, 40f);
 
         var create = MakeImage(page, OnColor);
         Place(create.rectTransform, PageWidth - 280f, -810f, 280f, 70f);
@@ -784,23 +788,23 @@ public class Hd2MainMenu : MonoBehaviour
             return;
         }
 
-        StartLocal(server.mode);
+        StartLocal(server.mode, server.map);
     }
 
-    void StartLocal(Hd2GameMode.Mode mode)
+    void StartLocal(Hd2GameMode.Mode mode, string map = MapScene)
     {
         if (loading || joining)
             return;
-        if (!Application.CanStreamedLevelBeLoaded(MapScene))
+        if (!Application.CanStreamedLevelBeLoaded(map))
         {
-            SetStatus("Cannot load " + MapScene);
+            SetStatus("Cannot load " + map);
             return;
         }
 
         Hd2GameMode.Selected = mode;
         loading = true;
         HideLaser();
-        SceneManager.LoadScene(MapScene);
+        SceneManager.LoadScene(map);
     }
 
     /// <summary>Hd2Session calls this when the online join fails.</summary>
