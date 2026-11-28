@@ -324,6 +324,7 @@ public class Hd2RocketLauncher : MonoBehaviour
         if (t < 1f)
             return;
 
+        Pulse(0.7f, 0.04f); // next rocket chambered
         RestoreLoadedRocket();
     }
 

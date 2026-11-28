@@ -286,9 +286,10 @@ public class Hd2LaserPistol : MonoBehaviour
                 waitForTriggerRelease = false;
         }
 
-        // Elimination countdown: a held trigger starts the charge chargeSeconds before GO,
-        // so the beam is ready the moment shots are allowed.
-        bool chargeWaits = Hd2Elimination.ChargeWaits(chargeSeconds);
+        // Elimination countdown: the laser may not charge at all until GO. Its beam is instant,
+        // so a charge lined up on a fighter frozen at the start would kill them on GO.
+        // (The other guns may pre-charge; their shots travel and can be dodged.)
+        bool chargeWaits = Hd2Elimination.HoldingForGo;
         if (phase == Phase.Pointing)
         {
             if (!full || chargeWaits)
@@ -305,6 +306,7 @@ public class Hd2LaserPistol : MonoBehaviour
         else if (phase == Phase.Cooling && Time.time >= phaseEndsAt)
         {
             phase = Phase.Ready;
+            Pulse(0.7f, 0.04f); // recharged
             RefreshAmmo();
         }
 

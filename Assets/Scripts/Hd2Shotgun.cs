@@ -311,6 +311,7 @@ public class Hd2Shotgun : MonoBehaviour
     {
         reloading = false;
         loaded = Mathf.Max(1, rounds);
+        Pulse(0.7f, 0.04f); // reload complete
         RefreshAmmo();
     }
 

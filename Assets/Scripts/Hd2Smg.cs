@@ -233,6 +233,7 @@ public class Hd2Smg : MonoBehaviour
         reloading = false;
         climbedRounds = 0;
         climb = 0f;
+        Pulse(0.7f, 0.04f); // reload complete
         RefreshAmmo();
     }
 
