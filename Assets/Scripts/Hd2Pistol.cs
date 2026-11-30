@@ -11,7 +11,7 @@ using UnityEngine.XR;
 /// Blue text on display shows the rounds left, or R while reloading.
 /// Move display on the grip prefab. Play mode does not move it.
 /// </summary>
-public class Hd2Pistol : MonoBehaviour
+public class Hd2Pistol : MonoBehaviour, IHd2NetGun
 {
     public enum Hand
     {
@@ -652,13 +652,26 @@ public class Hd2Pistol : MonoBehaviour
     void SpawnShot(bool charged)
     {
         Transform origin = muzzle != null ? muzzle : transform;
-        Vector3 direction = origin.forward;
+        Hd2NetShots.Fired(this, origin.position, origin.forward, charged);
+        SpawnShotFrom(origin.position, origin.forward, charged);
+    }
+
+    /// <summary>Another player's shot, replayed on this copy of their pistol. Cosmetic.</summary>
+    public void NetReplay(Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        SpawnShotFrom(origin, direction, charged);
+        PlayShot(charged);
+    }
+
+    void SpawnShotFrom(Vector3 from, Vector3 direction, bool charged)
+    {
+        Transform origin = muzzle != null ? muzzle : transform;
         float radius = charged ? chargedRadius : shotRadius;
         float speed = shotSpeed * (charged ? chargedSpeedMultiplier : 1f);
         var projectile = Hd2Shot.Rent();
         projectile.gameObject.name = charged ? "ChargedShot" : "Shot";
         projectile.transform.SetParent(null, true);
-        projectile.transform.position = origin.position;
+        projectile.transform.position = from;
         projectile.transform.rotation = Quaternion.LookRotation(direction);
         projectile.velocity = direction * speed;
         projectile.lifetime = shotLifetime;
@@ -668,7 +681,7 @@ public class Hd2Pistol : MonoBehaviour
         projectile.gravel = !charged;
         projectile.UsePlasma(shotColor, charged ? radius * 2.2f : radius * 1.8f);
         projectile.minBoltLength = shotSpeed * 0.016f;
-        projectile.ReleaseFromMuzzle(origin.position, direction);
+        projectile.ReleaseFromMuzzle(from, direction);
         SpawnFlash(origin);
     }
 

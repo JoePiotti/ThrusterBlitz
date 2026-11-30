@@ -10,7 +10,7 @@ using UnityEngine.XR;
 /// Past closeRangeMeters the damage is multiplied by farDamageMultiplier.
 /// Blue text on display shows the shells left, or R while reloading.
 /// </summary>
-public class Hd2Shotgun : MonoBehaviour
+public class Hd2Shotgun : MonoBehaviour, IHd2NetGun
 {
     public Hd2Pistol.Hand hand = Hd2Pistol.Hand.Right;
 
@@ -202,6 +202,7 @@ public class Hd2Shotgun : MonoBehaviour
         byte pattern = (byte)patternCursor;
         patternCursor = (patternCursor + 1) % PatternCount;
         PatternFired?.Invoke(this, pattern);
+        Hd2NetShots.Fired(this, origin.position, origin.forward, false, Vector3.zero, pattern);
         ApplyPattern(pattern);
 
         SpawnFlash(origin);
@@ -221,7 +222,20 @@ public class Hd2Shotgun : MonoBehaviour
     public void ApplyPattern(byte patternIndex)
     {
         Transform origin = muzzle != null ? muzzle : transform;
-        Vector3 forward = origin.forward;
+        ApplyPatternFrom(origin.position, origin.forward, patternIndex);
+    }
+
+    /// <summary>Another player's blast, replayed on this copy of their shotgun. Cosmetic.</summary>
+    public void NetReplay(Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        ApplyPatternFrom(origin, direction, pattern);
+        SpawnFlash(muzzle != null ? muzzle : transform);
+        if (voice != null && shotClip != null)
+            voice.PlayOneShot(shotClip);
+    }
+
+    void ApplyPatternFrom(Vector3 muzzlePosition, Vector3 forward, byte patternIndex)
+    {
         if (forward.sqrMagnitude < 0.0001f)
             forward = -transform.up;
         forward.Normalize();
@@ -232,7 +246,7 @@ public class Hd2Shotgun : MonoBehaviour
         right.Normalize();
         Vector3 up = Vector3.Cross(right, forward).normalized;
         float barrel = (patternIndex & 1) == 0 ? -1f : 1f;
-        Vector3 from = origin.position + right * (0.018f * barrel);
+        Vector3 from = muzzlePosition + right * (0.018f * barrel);
 
         int pattern = patternIndex % PatternCount;
         float radius = Mathf.Tan(Mathf.Max(0f, spreadAngle) * 0.5f * Mathf.Deg2Rad);

@@ -7,7 +7,7 @@ using UnityEngine.XR;
 /// Hold the trigger to fire. Grip reloads, and an empty magazine reloads on its own.
 /// Blue text on display shows the rounds left, or R while reloading.
 /// </summary>
-public class Hd2Smg : MonoBehaviour
+public class Hd2Smg : MonoBehaviour, IHd2NetGun
 {
     [Header("Hand")]
     public Hd2Pistol.Hand hand = Hd2Pistol.Hand.Right;
@@ -272,11 +272,25 @@ public class Hd2Smg : MonoBehaviour
     void SpawnShot()
     {
         Transform origin = muzzle != null ? muzzle : transform;
-        Vector3 direction = origin.forward;
+        Hd2NetShots.Fired(this, origin.position, origin.forward, false);
+        SpawnShotFrom(origin.position, origin.forward);
+    }
+
+    /// <summary>Another player's shot, replayed on this copy of their SMG. Cosmetic.</summary>
+    public void NetReplay(Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        SpawnShotFrom(origin, direction);
+        if (shotSource != null && shotClip != null)
+            shotSource.PlayOneShot(shotClip);
+    }
+
+    void SpawnShotFrom(Vector3 from, Vector3 direction)
+    {
+        Transform origin = muzzle != null ? muzzle : transform;
         var projectile = Hd2Shot.Rent();
         projectile.gameObject.name = "SmgShot";
         projectile.transform.SetParent(null, true);
-        projectile.transform.position = origin.position;
+        projectile.transform.position = from;
         projectile.transform.rotation = Quaternion.LookRotation(direction);
         projectile.velocity = direction * bulletSpeed;
         projectile.lifetime = shotLifetime;
@@ -286,7 +300,7 @@ public class Hd2Smg : MonoBehaviour
         projectile.bouncesRemaining = 0;
         projectile.UsePlasma(shotColor, shotRadius * 1.8f);
         projectile.minBoltLength = bulletSpeed * 0.016f;
-        projectile.ReleaseFromMuzzle(origin.position, direction);
+        projectile.ReleaseFromMuzzle(from, direction);
         SpawnFlash(origin);
     }
 

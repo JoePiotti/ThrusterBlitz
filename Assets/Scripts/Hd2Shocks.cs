@@ -10,7 +10,7 @@ using UnityEngine.XR;
 /// pickup starts that charge instead of firing a tap. The charge glow fills the span
 /// between the two glowyChargeUp markers, then stays bright until the shot fires.
 /// </summary>
-public class Hd2Shocks : MonoBehaviour
+public class Hd2Shocks : MonoBehaviour, IHd2NetGun
 {
     public Hd2Pistol.Hand hand = Hd2Pistol.Hand.Right;
 
@@ -380,23 +380,32 @@ public class Hd2Shocks : MonoBehaviour
         nextFireTime = Time.time + 1f / Mathf.Max(0.01f, shotsPerSecond);
         kick = charged ? kickDegrees * 1.6f : kickDegrees;
         Pulse(0.7f, 0.04f);
+        Hd2NetShots.Fired(this, barrel.position, barrel.forward, charged);
         if (charged)
-            SpawnOrb();
+            SpawnOrb(barrel.position, barrel.forward);
         else
-            SpawnBolt();
+            SpawnBolt(barrel.position, barrel.forward);
 
         if (rounds <= 0)
             Reload();
     }
 
-    void SpawnBolt()
+    /// <summary>Another player's bolt or orb, replayed on this copy of their shocks. Cosmetic.</summary>
+    public void NetReplay(Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        if (charged)
+            SpawnOrb(origin, direction);
+        else
+            SpawnBolt(origin, direction);
+    }
+
+    void SpawnBolt(Vector3 from, Vector3 direction)
     {
         Transform origin = muzzle != null ? muzzle : transform;
-        Vector3 direction = origin.forward;
         PlayClip("Audio/ShockShot");
         var projectile = Hd2Shot.Rent();
         projectile.gameObject.name = "ShockBolt";
-        projectile.transform.position = origin.position;
+        projectile.transform.position = from;
         projectile.transform.rotation = Quaternion.LookRotation(direction);
         projectile.velocity = direction * boltSpeed;
         projectile.lifetime = 1.6f;
@@ -407,18 +416,17 @@ public class Hd2Shocks : MonoBehaviour
         projectile.minBoltLength = boltLength;
         projectile.maxBoltLength = boltMaxLength;
         projectile.UseBlaster(boltColor, boltThickness);
-        projectile.ReleaseFromMuzzle(origin.position, direction);
+        projectile.ReleaseFromMuzzle(from, direction);
         SpawnFlash(origin);
     }
 
-    void SpawnOrb()
+    void SpawnOrb(Vector3 from, Vector3 direction)
     {
         Transform origin = muzzle != null ? muzzle : transform;
-        Vector3 direction = origin.forward;
         PlayClip("Audio/ChargedPistolShot");
         var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         orb.name = "ShockOrb";
-        orb.transform.position = origin.position + direction * 0.2f;
+        orb.transform.position = from + direction * 0.2f;
         orb.transform.localScale = Vector3.one * (orbRadius * 2f);
         StripCollider(orb);
 
@@ -917,8 +925,12 @@ public class Hd2ShockOrb : MonoBehaviour
     int flightCount;
     float flightSpacing = 0.45f;
 
+    /// <summary>A replay of another player's online orb (Hd2NetShots): it bursts the same and deals no damage.</summary>
+    public bool cosmetic;
+
     public void Begin()
     {
+        cosmetic = Hd2NetShots.Replaying;
         flightCount = 0;
         flightSpacing = 0.45f;
         Remember(transform.position);
@@ -1096,9 +1108,10 @@ public class Hd2ShockOrb : MonoBehaviour
 
         exploded = true;
         RememberEnd(point);
-        Hd2DropShield.ApplyBlast(point, innerRadius, innerDamage, outerRadius, outerDamage);
+        if (!cosmetic)
+            Hd2DropShield.ApplyBlast(point, innerRadius, innerDamage, outerRadius, outerDamage);
         var seen = new HashSet<Hd2Health>();
-        Collider[] colliders = Physics.OverlapSphere(point, outerRadius, ~0, QueryTriggerInteraction.Ignore);
+        Collider[] colliders = cosmetic ? System.Array.Empty<Collider>() : Physics.OverlapSphere(point, outerRadius, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < colliders.Length; i++)
         {
             if (colliders[i] == null)

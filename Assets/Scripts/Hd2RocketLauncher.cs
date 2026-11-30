@@ -8,7 +8,7 @@ using UnityEngine.XR;
 /// Releasing the trigger turns the laser off and leaves the rocket on its last point.
 /// Blue text on display shows 1 while a rocket is loaded, or R while the next one chambers.
 /// </summary>
-public class Hd2RocketLauncher : MonoBehaviour
+public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
 {
     [Header("Hand")]
     public Hd2Pistol.Hand hand = Hd2Pistol.Hand.Right;
@@ -241,6 +241,31 @@ public class Hd2RocketLauncher : MonoBehaviour
         Vector3 seatedAt = rocketBone.position;
         Vector3 size = rocketBone.lossyScale;
         float slide = 0.32f;
+        Hd2NetShots.Fired(this, seatedAt, direction, false, point, 0);
+        LaunchRocket(seatedAt, seated, size, direction, point);
+        PlayLaunch();
+
+        rocketBone.localScale = Vector3.zero;
+        BeginChamber(seated, seatedAt, direction, slide, size);
+        Pulse(0.55f, 0.06f);
+    }
+
+    /// <summary>
+    /// Another player's rocket, replayed on this copy of their launcher. Cosmetic. It flies to
+    /// the point they aimed at when they fired (their later steering is not sent).
+    /// </summary>
+    public void NetReplay(Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        if (rocketMesh == null)
+            CacheRocketMesh();
+        if (rocketMesh == null || rocketBone == null)
+            return;
+        LaunchRocket(origin, rocketBone.rotation, rocketBone.lossyScale, direction, aim);
+        PlayLaunch();
+    }
+
+    void LaunchRocket(Vector3 seatedAt, Quaternion seated, Vector3 size, Vector3 direction, Vector3 point)
+    {
         var body = new GameObject("Rocket");
         body.transform.SetPositionAndRotation(seatedAt, Quaternion.LookRotation(direction));
         AttachRocketMesh(body.transform, Quaternion.Inverse(body.transform.rotation) * seated, size);
@@ -265,11 +290,6 @@ public class Hd2RocketLauncher : MonoBehaviour
         rocket.outerRadiusMeters = outerRadiusMeters;
         rocket.outerDamage = outerDamage;
         rocket.Launch(direction);
-        PlayLaunch();
-
-        rocketBone.localScale = Vector3.zero;
-        BeginChamber(seated, seatedAt, direction, slide, size);
-        Pulse(0.55f, 0.06f);
     }
 
     void PlayLaunch()

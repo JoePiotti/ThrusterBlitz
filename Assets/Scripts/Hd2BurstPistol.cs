@@ -8,7 +8,7 @@ using UnityEngine.XR;
 /// Body hits are 8 and head hits are 16 inside 10 meters. Each further 10 meters
 /// takes 2 off a body hit and 4 off a head hit, and both stop falling at 2 and 4 after 30 meters.
 /// </summary>
-public class Hd2BurstPistol : MonoBehaviour
+public class Hd2BurstPistol : MonoBehaviour, IHd2NetGun
 {
     public Hd2Pistol.Hand hand = Hd2Pistol.Hand.Right;
 
@@ -274,11 +274,25 @@ public class Hd2BurstPistol : MonoBehaviour
     void SpawnShot()
     {
         Transform origin = muzzle != null ? muzzle : transform;
-        Vector3 direction = origin.forward;
+        Hd2NetShots.Fired(this, origin.position, origin.forward, false);
+        SpawnShotFrom(origin.position, origin.forward);
+    }
+
+    /// <summary>Another player's shot, replayed on this copy of their burst pistol. Cosmetic.</summary>
+    public void NetReplay(Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        SpawnShotFrom(origin, direction);
+        if (shotSource != null && shotClip != null)
+            shotSource.PlayOneShot(shotClip);
+    }
+
+    void SpawnShotFrom(Vector3 from, Vector3 direction)
+    {
+        Transform origin = muzzle != null ? muzzle : transform;
         var projectile = Hd2Shot.Rent();
         projectile.gameObject.name = "BurstShot";
         projectile.transform.SetParent(null, true);
-        projectile.transform.position = origin.position;
+        projectile.transform.position = from;
         projectile.transform.rotation = Quaternion.LookRotation(direction);
         projectile.velocity = direction * bulletSpeed;
         projectile.lifetime = shotLifetime;
@@ -291,7 +305,7 @@ public class Hd2BurstPistol : MonoBehaviour
         projectile.falloffMinDamage = falloffMinBody;
         projectile.UsePlasma(shotColor, shotRadius * 1.8f);
         projectile.minBoltLength = bulletSpeed * 0.012f;
-        projectile.ReleaseFromMuzzle(origin.position, direction);
+        projectile.ReleaseFromMuzzle(from, direction);
         SpawnFlash(origin);
     }
 

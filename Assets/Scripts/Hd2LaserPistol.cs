@@ -11,7 +11,7 @@ using UnityEngine.XR;
 /// pointer again. Discharge and cooldown clips are optional until they exist.
 /// Blue text on display shows 1 while a shot is ready, or R during cooldown.
 /// </summary>
-public class Hd2LaserPistol : MonoBehaviour
+public class Hd2LaserPistol : MonoBehaviour, IHd2NetGun
 {
     public enum Phase
     {
@@ -384,6 +384,7 @@ public class Hd2LaserPistol : MonoBehaviour
 
         if (pointer != null)
             pointer.enabled = false;
+        Hd2NetShots.Fired(this, origin, direction, false, end, 0);
         PlaceShot(origin, end);
         Hd2NearMiss.TryPass(origin, end, Hd2SpawnField.FighterBody(this), target != null && Hd2NearMiss.HitsPlayer(target));
 
@@ -458,6 +459,18 @@ public class Hd2LaserPistol : MonoBehaviour
         PaintBeam(pointer, BeamColor);
         pointer.SetPosition(0, Vector3.zero);
         pointer.SetPosition(1, new Vector3(0f, 0f, distance));
+    }
+
+    /// <summary>
+    /// Another player's beam, replayed on this copy of their laser: drawn from their muzzle to
+    /// where it stopped (aim), for the beam's time. Cosmetic.
+    /// </summary>
+    public void NetReplay(Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        PlaceShot(origin, aim);
+        Hd2NetShots.HideAfter(shot, beamSeconds);
+        if (voice != null && fireClip != null)
+            voice.PlayOneShot(fireClip);
     }
 
     void PlaceShot(Vector3 origin, Vector3 end)

@@ -8,8 +8,8 @@ using UnityEngine.InputSystem.XR;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// One Fusion server room named hd2-test. The server loads Shootout and stays there.
-/// Clients join that room. A capsule is spawned only after the client has loaded Shootout.
+/// One Fusion server room named hd2-test. The server loads Shootout and stays there,
+/// playing Elimination (TestMode). Clients join that room. A capsule is spawned only after the client has loaded Shootout.
 /// </summary>
 public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 {
@@ -17,6 +17,8 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     public const string JoinMarker = "hd2-test";
     public const string JoinFailMessage = "Could not join hd2-test";
     public const string JoiningMessage = "Joining hd2-test";
+    /// <summary>The mode the test room plays. Server and clients both load Shootout in it.</summary>
+    public const Hd2GameMode.Mode TestMode = Hd2GameMode.Mode.Elimination;
     const string PlayerResource = "Hd2NetPlayer";
     const string PlayAsServerKey = "Hd2PlayAsServer";
     const string LostLabel = "hd2-test\nconnection lost";
@@ -169,6 +171,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             }
         }
 
+        Hd2GameMode.Selected = TestMode;
         var host = new GameObject("Hd2Session");
         DontDestroyOnLoad(host);
         var session = host.AddComponent<Hd2Session>();

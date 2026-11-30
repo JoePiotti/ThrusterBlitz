@@ -10,6 +10,8 @@ public class Hd2Rocket : MonoBehaviour
 {
     public Hd2RocketLauncher source;
     public Transform owner;
+    /// <summary>A replay of another player's online rocket (Hd2NetShots): it flies and bursts the same and deals no damage.</summary>
+    public bool cosmetic;
     public Hd2Health ownerHealth;
     public Vector3 aimPoint;
     public bool homing = true;
@@ -62,6 +64,7 @@ public class Hd2Rocket : MonoBehaviour
 
     public void Launch(Vector3 direction)
     {
+        cosmetic = cosmetic || Hd2NetShots.Replaying;
         if (direction.sqrMagnitude < 0.0001f)
             direction = transform.forward;
         direction.Normalize();
@@ -321,7 +324,8 @@ public class Hd2Rocket : MonoBehaviour
 
         exploded = true;
         RememberEnd(point);
-        Hd2DropShield.ApplyBlast(point, innerRadiusMeters, innerDamage, outerRadiusMeters, outerDamage);
+        if (!cosmetic)
+            Hd2DropShield.ApplyBlast(point, innerRadiusMeters, innerDamage, outerRadiusMeters, outerDamage);
         Transform thrust = transform.Find("Thrust");
         if (thrust != null)
         {
@@ -332,7 +336,7 @@ public class Hd2Rocket : MonoBehaviour
             Destroy(thrust.gameObject, 1.2f);
         }
         var seen = new HashSet<Hd2Health>();
-        Collider[] colliders = Physics.OverlapSphere(point, outerRadiusMeters, ~0, QueryTriggerInteraction.Ignore);
+        Collider[] colliders = cosmetic ? System.Array.Empty<Collider>() : Physics.OverlapSphere(point, outerRadiusMeters, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < colliders.Length; i++)
         {
             if (colliders[i] == null)

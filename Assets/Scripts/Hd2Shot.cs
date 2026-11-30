@@ -17,6 +17,8 @@ public class Hd2Shot : MonoBehaviour
     [Tooltip("Uncharged shots kick up gravel on the ground and walls. Charged shots leave this off.")]
     public bool gravel = true;
     public Transform owner;
+    [Tooltip("A replay of another player's online shot (Hd2NetShots): it looks and sounds the same and deals no damage.")]
+    public bool cosmetic;
     [Tooltip("Stretch this shot along its travel so it reads as one bolt instead of a row of spheres.")]
     public bool plasma;
     public Color boltColor = new Color(0.45f, 0.9f, 1f, 1f);
@@ -247,6 +249,7 @@ public class Hd2Shot : MonoBehaviour
         shot.minBoltLength = 0.45f;
         shot.maxBoltLength = 2.4f;
         shot.owner = null;
+        shot.cosmetic = Hd2NetShots.Replaying;
         shot.velocity = Vector3.zero;
         shot.gameObject.SetActive(true);
         return shot;
@@ -379,7 +382,7 @@ public class Hd2Shot : MonoBehaviour
         if (dropShield != null)
         {
             Recycle();
-            dropShield.AbsorbShot(hit.collider, hit.point, hit.normal, direction, DamageAt(hit.point, false));
+            dropShield.AbsorbShot(hit.collider, hit.point, hit.normal, direction, cosmetic ? 0f : DamageAt(hit.point, false));
             return true;
         }
 
@@ -954,6 +957,9 @@ public class Hd2Shot : MonoBehaviour
             return false;
 
         if (health.IsAlly(owner))
+            return true;
+        // A replayed online shot stops on the body. The shooter's headset sends the damage.
+        if (cosmetic)
             return true;
 
         if (owner != null)

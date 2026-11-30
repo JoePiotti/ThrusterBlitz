@@ -38,6 +38,15 @@ public class Hd2NetPlayer : NetworkBehaviour
         }
     }
 
+    /// <summary>This headset's own networked body, while online.</summary>
+    public static Hd2NetPlayer Mine { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        Mine = null;
+    }
+
     Hd2Health proxyHealth;
     Hd2Locomotion owner;
     Transform view;
@@ -118,6 +127,7 @@ public class Hd2NetPlayer : NetworkBehaviour
                     views[i].enabled = false;
             }
 
+            Mine = this;
             ClaimLocalPlayer();
             Hd2Session.NoteLocalBody();
             SendIdentity();
@@ -132,6 +142,8 @@ public class Hd2NetPlayer : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        if (Mine == this)
+            Mine = null;
         Hd2Identity.Changed -= SendIdentity;
     }
 
@@ -170,6 +182,65 @@ public class Hd2NetPlayer : NetworkBehaviour
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The local player fired gun (Hd2NetShots.Fired). Sends the shot to everyone else, who
+    /// replay it on their copy of the gun in that hand. Bots' guns and loose guns are not sent.
+    /// </summary>
+    public void SendShot(Component gun, Vector3 origin, Vector3 direction, bool charged, Vector3 aim, byte pattern)
+    {
+        if (gun == null || Object == null || !Object.IsValid || !Object.HasInputAuthority)
+            return;
+        if (gun.GetComponentInParent<Hd2EnemyBot>() != null)
+            return;
+        Hd2Locomotion player = gun.GetComponentInParent<Hd2Locomotion>();
+        if (player == null)
+            return;
+
+        Transform hand;
+        byte side;
+        if (player.leftHand != null && gun.transform.IsChildOf(player.leftHand))
+        {
+            hand = player.leftHand;
+            side = 0;
+        }
+        else if (player.rightHand != null && gun.transform.IsChildOf(player.rightHand))
+        {
+            hand = player.rightHand;
+            side = 1;
+        }
+        else
+            return;
+
+        RPC_Shot(side, (byte)GunId(hand), origin, direction, aim, charged, pattern);
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+    void RPC_Shot(byte side, byte gunId, Vector3 origin, Vector3 direction, Vector3 aim, NetworkBool charged, byte pattern)
+    {
+        // The shooter already fired the real shot.
+        if (Object.HasInputAuthority)
+            return;
+
+        bool right = side == 1;
+        GameObject gun;
+        if (right)
+        {
+            rightGun = gunId;
+            ShowGun(ref gunR, ref shownR, rightPos, rightRot, rightGun, ref remoteWristR, true);
+            gun = gunR;
+        }
+        else
+        {
+            leftGun = gunId;
+            ShowGun(ref gunL, ref shownL, leftPos, leftRot, leftGun, ref remoteWristL, false);
+            gun = gunL;
+        }
+
+        if (gun == null)
+            return;
+        Hd2NetShots.Replay(gun.GetComponentInChildren<IHd2NetGun>(true), origin, direction, charged, aim, pattern);
     }
 
     public void RelayHit(float amount, Hd2Team killerTeam)
@@ -476,6 +547,9 @@ public class Hd2NetPlayer : NetworkBehaviour
             {
                 shown = Instantiate(prefab);
                 shown.name = "RemoteGun";
+                // Under this body, so the shots it replays count this player as their owner
+                // (Hd2SpawnField.FighterBody) and fly through this body like the real ones.
+                shown.transform.SetParent(transform, true);
                 MonoBehaviour[] parts = shown.GetComponentsInChildren<MonoBehaviour>(true);
                 for (int i = 0; i < parts.Length; i++)
                 {
@@ -495,6 +569,8 @@ public class Hd2NetPlayer : NetworkBehaviour
                 if (right && Hd2GripFingers.Find(shown.transform, "GripFingers") != null)
                     Hd2ShotgunPickup.MirrorGrip(shown.transform);
                 wristCache = FindWrist(shown.transform);
+                // After mirroring, so the gun finds the mirrored muzzle.
+                Hd2NetShots.AddReplayGun(shown, gun);
             }
         }
 
