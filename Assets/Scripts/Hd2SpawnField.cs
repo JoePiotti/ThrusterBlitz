@@ -404,9 +404,28 @@ public class Hd2SpawnField : MonoBehaviour
     {
         if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy)
             return false;
+        // ClosestPoint can't measure a non-convex mesh (a ProBuilder shield): it hands the
+        // point back, so every point would count as touching. Overlap a sphere instead.
+        if (collider is MeshCollider mesh && !mesh.convex)
+        {
+            float radius = Mathf.Sqrt(reach);
+            if (!collider.bounds.Intersects(new Bounds(point, Vector3.one * (radius * 2f))))
+                return false;
+            int count = Physics.OverlapSphereNonAlloc(point, radius, nearOverlap, ~0, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < count; i++)
+            {
+                if (nearOverlap[i] == collider)
+                    return true;
+            }
+
+            return false;
+        }
+
         Vector3 closest = collider.ClosestPoint(point);
         return (closest - point).sqrMagnitude <= reach;
     }
+
+    static readonly Collider[] nearOverlap = new Collider[32];
 
     /// <summary>
     /// Feet position just past this barrier along the thrust, on the floor when one is under that point.
