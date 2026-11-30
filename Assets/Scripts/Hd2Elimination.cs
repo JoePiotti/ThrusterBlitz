@@ -17,8 +17,9 @@ using UnityEngine;
 /// Online (Hd2Session) the server runs the rounds for everyone and publishes them on
 /// Hd2NetMatch; each client follows that instead of keeping its own clock. A player's
 /// own headset says whether they are still standing (Hd2NetPlayer.ReportedAlive), and the
-/// server counts those. Online matches have no bots yet, and wait until both teams have
-/// a player. Blitz Ace is offline only for now (kills are not shared yet).
+/// server counts those. The server runs the bots; each headset sees them through their
+/// bodies (Hd2NetPlayer). A match waits until a player is in the room. Blitz Ace is
+/// offline only for now.
 /// </summary>
 public class Hd2Elimination : MonoBehaviour
 {
@@ -214,7 +215,8 @@ public class Hd2Elimination : MonoBehaviour
     {
         if (Hd2Session.Online)
         {
-            PullBots();
+            if (!Hd2Session.Hosting)
+                PullBots();
             if (!Hd2Session.Hosting)
             {
                 if (Hd2NetMatch.Following)
@@ -311,7 +313,7 @@ public class Hd2Elimination : MonoBehaviour
 
     // ---- Online ----
 
-    // Online matches are players only for now: every bot leaves the match.
+    // Online the server runs the bots: a client's own copies leave the match.
     void PullBots()
     {
         if (botsPulled)
@@ -325,23 +327,17 @@ public class Hd2Elimination : MonoBehaviour
         }
     }
 
-    /// <summary>Online: the room has at least one player on each team (needed to play).</summary>
+    /// <summary>Online: a player is in the room (bots fill the rest of both teams).</summary>
     public static bool RoomReady()
     {
-        bool red = false;
-        bool blue = false;
         var players = Hd2NetPlayer.All;
         for (int i = 0; i < players.Count; i++)
         {
-            if (players[i] == null)
-                continue;
-            if (players[i].team == Hd2Team.Red)
-                red = true;
-            else if (players[i].team == Hd2Team.Blue)
-                blue = true;
+            if (players[i] != null && !players[i].IsBot)
+                return true;
         }
 
-        return red && blue;
+        return false;
     }
 
     void Publish(Phase published, float seconds, Hd2Team winner = Hd2Team.None)

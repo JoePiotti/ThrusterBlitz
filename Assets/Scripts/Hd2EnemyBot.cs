@@ -2027,6 +2027,25 @@ public class Hd2EnemyBot : MonoBehaviour
             best = player.transform;
         }
 
+        // Online, on the server: the players' bodies (their headsets say if they stand).
+        if (Hd2Session.Hosting)
+        {
+            var net = Hd2NetPlayer.All;
+            for (int i = 0; i < net.Count; i++)
+            {
+                Hd2NetPlayer player = net[i];
+                if (player == null || player.IsBot || !player.ReportedAlive)
+                    continue;
+                if (player.team == team || player.team == Hd2Team.None)
+                    continue;
+                float sqr = (player.transform.position - transform.position).sqrMagnitude;
+                if (sqr >= bestSqr)
+                    continue;
+                bestSqr = sqr;
+                best = player.transform;
+            }
+        }
+
         return best;
     }
 

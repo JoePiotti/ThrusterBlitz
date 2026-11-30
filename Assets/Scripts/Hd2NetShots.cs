@@ -53,6 +53,15 @@ public static class Hd2NetShots
     {
         if (Replaying || gun == null)
             return;
+        // The server's bots: their bodies replay the shot on every headset.
+        if (Hd2Session.Hosting)
+        {
+            Hd2NetPlayer body = Hd2NetPlayer.BodyOf(gun.GetComponentInParent<Hd2EnemyBot>());
+            if (body != null)
+                body.SendBotShot(gun, origin, direction, charged, aim, pattern);
+            return;
+        }
+
         Hd2NetPlayer local = Hd2NetPlayer.Mine;
         if (local == null)
             return;

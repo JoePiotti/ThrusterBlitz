@@ -116,6 +116,7 @@ public class Hd2Health : MonoBehaviour
         NoteCritical(before);
         Changed?.Invoke(this);
         Hd2Team killerTeam = Hd2SpawnField.TeamOf(LastAttacker);
+        Transform hitter = LastAttacker;
         if (health <= 0f)
         {
             var killer = LastAttacker;
@@ -134,7 +135,7 @@ public class Hd2Health : MonoBehaviour
 
         Hd2NetPlayer net = GetComponent<Hd2NetPlayer>();
         if (net != null)
-            net.RelayHit(amount, killerTeam);
+            net.RelayHit(amount, killerTeam, hitter);
     }
 
     public Transform LastAttacker { get; set; }
@@ -182,7 +183,9 @@ public class Hd2Health : MonoBehaviour
 
         Hd2Team victimSide = Hd2SpawnField.TeamOf(this);
         Hd2Team killerSide = Hd2SpawnField.TeamOf(killer);
-        if (Hd2Shootout.Present && killerSide != Hd2Team.None && killerSide != victimSide)
+        // Another body online (a player or a bot): the real one's death is what counts.
+        bool netBody = GetComponent<Hd2NetPlayer>() != null;
+        if (Hd2Shootout.Present && !netBody && killerSide != Hd2Team.None && killerSide != victimSide)
             Hd2Shootout.NoteKill(killerSide);
 
         if (killer.GetComponentInParent<Hd2EnemyBot>() != null)

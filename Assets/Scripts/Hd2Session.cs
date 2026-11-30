@@ -338,6 +338,9 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
 
+        if (mode == GameMode.Server && sceneReady && runner != null && runner.IsRunning)
+            SpawnBotBodies();
+
         if (mode != GameMode.Client || runner == null || !runner.IsRunning)
             return;
 
@@ -547,6 +550,40 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         {
             if (rigs[i] != null)
                 rigs[i].gameObject.SetActive(false);
+        }
+    }
+
+    // The server runs the bots; each gets a body every headset sees (Hd2NetPlayer.IsBot).
+    // Checked once a second, so bots added to the rosters later get one too.
+    float nextBotCheck;
+    readonly List<NetworkObject> botBodies = new List<NetworkObject>(16);
+
+    void SpawnBotBodies()
+    {
+        if (Time.unscaledTime < nextBotCheck || playerPrefab == null || !RoomSceneLoaded())
+            return;
+        nextBotCheck = Time.unscaledTime + 1f;
+        for (int i = botBodies.Count - 1; i >= 0; i--)
+        {
+            NetworkObject body = botBodies[i];
+            Hd2NetPlayer net = body != null ? body.GetComponent<Hd2NetPlayer>() : null;
+            if (net != null && net.Bot != null)
+                continue;
+            botBodies.RemoveAt(i);
+            if (body != null)
+                runner.Despawn(body);
+        }
+
+        var bots = FindObjectsByType<Hd2EnemyBot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < bots.Length; i++)
+        {
+            Hd2EnemyBot bot = bots[i];
+            if (bot == null || bot.team == Hd2Team.None || Hd2NetPlayer.BodyOf(bot) != null)
+                continue;
+            NetworkObject body = runner.Spawn(playerPrefab, bot.transform.position, bot.transform.rotation, PlayerRef.None,
+                (r, spawned) => spawned.GetComponent<Hd2NetPlayer>().SetUpBot(bot));
+            if (body != null)
+                botBodies.Add(body);
         }
     }
 

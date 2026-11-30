@@ -11,7 +11,7 @@ using UnityEngine;
 /// Online (Hd2Session) the server keeps the score and the clock: the victim's headset
 /// reports each kill (Hd2NetPlayer), and the server publishes both scores, the time left
 /// and the result on Hd2NetMatch. Clients show those instead of counting their own. The
-/// clock waits at 10:00 until each team has a player. Online matches have no bots yet.
+/// clock waits at 10:00 until a player is in the room. The server runs the bots.
 /// </summary>
 [DefaultExecutionOrder(100)]
 public class Hd2Shootout : MonoBehaviour
@@ -164,9 +164,9 @@ public class Hd2Shootout : MonoBehaviour
     // Online Team Deathmatch. Returns true when this frame is handled (client following).
     bool OnlineUpdate()
     {
-        if (!botsPulled)
+        if (!botsPulled && !Hd2Session.Hosting)
         {
-            // Online matches are players only for now.
+            // The server runs the bots: a client's own copies leave the match.
             botsPulled = true;
             var bots = FindObjectsByType<Hd2EnemyBot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < bots.Length; i++)
@@ -178,7 +178,7 @@ public class Hd2Shootout : MonoBehaviour
 
         if (Hd2Session.Hosting)
         {
-            // The clock waits until both teams have a player.
+            // The clock waits until a player is in the room.
             if (!Decided && !Hd2Elimination.RoomReady())
                 matchEndsAt = Time.time + MatchSeconds;
             if (!Hd2NetMatch.Serving)
