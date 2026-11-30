@@ -242,6 +242,22 @@ public class Hd2NetPlayer : NetworkBehaviour
         RPC_Shot(side, (byte)GunId(hand), origin, direction, aim, charged, pattern);
     }
 
+    /// <summary>The local player took a pickup (Hd2NetPickups): everyone else hides their copy.</summary>
+    public void SendPickup(int id)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasInputAuthority)
+            return;
+        RPC_Pickup(id);
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+    void RPC_Pickup(int id)
+    {
+        if (Object.HasInputAuthority)
+            return;
+        Hd2NetPickups.ApplyTaken(id);
+    }
+
     [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
     void RPC_Shot(byte side, byte gunId, Vector3 origin, Vector3 direction, Vector3 aim, NetworkBool charged, byte pattern)
     {

@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// The stashed gun keeps its ammo. The trigger on the generator puts it back.
 /// </summary>
 [ExecuteAlways]
-public class Hd2DropShieldPickup : MonoBehaviour, IHd2Pickup
+public class Hd2DropShieldPickup : MonoBehaviour, IHd2Pickup, IHd2NetPickup
 {
     public Texture2D icon;
     public GameObject deviceModel;
@@ -164,6 +164,7 @@ public class Hd2DropShieldPickup : MonoBehaviour, IHd2Pickup
 
         ready = false;
         cooldownLeft = cooldown;
+        Hd2NetPickups.Taken(this);
         if (sphere != null)
             sphere.gameObject.SetActive(false);
         if (ring != null)
@@ -250,6 +251,20 @@ public class Hd2DropShieldPickup : MonoBehaviour, IHd2Pickup
             return;
         line.material = new Material(Shader.Find("Sprites/Default"));
         line.startColor = line.endColor = pickupColor;
+    }
+
+    /// <summary>Another player took this pad online (Hd2NetPickups): hide it and cool down.</summary>
+    public void NetTaken()
+    {
+        if (!ready)
+            return;
+        ready = false;
+        cooldownLeft = cooldown;
+        if (sphere != null)
+            sphere.gameObject.SetActive(false);
+        if (ring != null)
+            ring.enabled = true;
+        SetRing(0f);
     }
 
     /// <summary>Ready again at once (Elimination round start).</summary>

@@ -5,7 +5,7 @@ using UnityEngine;
 /// After a heal, the sphere hides for 5 seconds while a ring fills, then it returns.
 /// </summary>
 [ExecuteAlways]
-public class Hd2HealthPickup : MonoBehaviour, IHd2Pickup
+public class Hd2HealthPickup : MonoBehaviour, IHd2Pickup, IHd2NetPickup
 {
     public Texture2D icon;
     public float cooldown = 5f;
@@ -80,7 +80,22 @@ public class Hd2HealthPickup : MonoBehaviour, IHd2Pickup
 
         ready = false;
         cooldownLeft = cooldown;
+        Hd2NetPickups.Taken(this);
         Hd2PickupChime.Play();
+        if (sphere != null)
+            sphere.gameObject.SetActive(false);
+        if (ring != null)
+            ring.enabled = true;
+        SetRing(0f);
+    }
+
+    /// <summary>Another player took this pad online (Hd2NetPickups): hide it and cool down.</summary>
+    public void NetTaken()
+    {
+        if (!ready)
+            return;
+        ready = false;
+        cooldownLeft = cooldown;
         if (sphere != null)
             sphere.gameObject.SetActive(false);
         if (ring != null)
