@@ -307,6 +307,9 @@ public class Hd2NetPlayer : NetworkBehaviour
             if (killer != null && killer != this && killer.PlayerId == shooter)
             {
                 killer.RPC_CreditKill(PlayerId);
+                // Team Deathmatch online: the server keeps the team score.
+                if (Hd2Shootout.Present && killer.team != team && killer.team != Hd2Team.None)
+                    Hd2Shootout.NoteKill(killer.team);
                 return;
             }
         }

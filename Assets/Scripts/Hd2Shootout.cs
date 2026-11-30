@@ -7,6 +7,11 @@ using UnityEngine;
 /// When a score passes the other team, and that other score is already
 /// above zero, that team's lead line plays in the ear. The line waits until
 /// the current announcer clip finishes. A tie plays nothing.
+///
+/// Online (Hd2Session) the server keeps the score and the clock: the victim's headset
+/// reports each kill (Hd2NetPlayer), and the server publishes both scores, the time left
+/// and the result on Hd2NetMatch. Clients show those instead of counting their own. The
+/// clock waits at 10:00 until each team has a player. Online matches have no bots yet.
 /// </summary>
 [DefaultExecutionOrder(100)]
 public class Hd2Shootout : MonoBehaviour
@@ -44,6 +49,14 @@ public class Hd2Shootout : MonoBehaviour
     float matchEndsAt;
     bool bannerPending;
     Hd2Team bannerWinner;
+
+    // ---- Online (Team Deathmatch; Elimination publishes its own) ----
+    const byte NetLive = 1;
+    const byte NetOver = 2;
+    bool botsPulled;
+    int publishedRed = -1;
+    int publishedBlue = -1;
+    float nextPublish;
 
     void Awake()
     {
@@ -117,6 +130,14 @@ public class Hd2Shootout : MonoBehaviour
             return;
         }
 
+        if (Hd2Session.Online && OnlineUpdate())
+        {
+            if (bannerPending && banner == null)
+                ShowBanner(bannerWinner);
+            PlaceBanner();
+            return;
+        }
+
         if (!Decided)
         {
             TimeLeft = matchEndsAt - Time.time;
@@ -138,6 +159,88 @@ public class Hd2Shootout : MonoBehaviour
         if (bannerPending && banner == null)
             ShowBanner(bannerWinner);
         PlaceBanner();
+    }
+
+    // Online Team Deathmatch. Returns true when this frame is handled (client following).
+    bool OnlineUpdate()
+    {
+        if (!botsPulled)
+        {
+            // Online matches are players only for now.
+            botsPulled = true;
+            var bots = FindObjectsByType<Hd2EnemyBot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < bots.Length; i++)
+            {
+                if (bots[i] != null)
+                    bots[i].PullFromMatch();
+            }
+        }
+
+        if (Hd2Session.Hosting)
+        {
+            // The clock waits until both teams have a player.
+            if (!Decided && !Hd2Elimination.RoomReady())
+                matchEndsAt = Time.time + MatchSeconds;
+            if (!Hd2NetMatch.Serving)
+                return false;
+            bool changed = RedKills != publishedRed || BlueKills != publishedBlue;
+            if (Decided)
+            {
+                if (changed || publishedRed >= 0 && Hd2NetMatch.Current.Phase != NetOver)
+                    PublishScore(NetOver, 0f);
+            }
+            else if (changed || Time.unscaledTime >= nextPublish)
+                PublishScore(NetLive, Mathf.Max(0f, matchEndsAt - Time.time));
+            return false;
+        }
+
+        if (!Hd2NetMatch.Following)
+            return true;
+        Hd2NetMatch match = Hd2NetMatch.Current;
+        if (match.Phase != NetLive && match.Phase != NetOver)
+            return true;
+        int red = match.Red;
+        int blue = match.Blue;
+        if (!Decided && (red != RedKills || blue != BlueKills))
+        {
+            bool redTook = red > blue && RedKills <= BlueKills && BlueKills > 0;
+            bool blueTook = blue > red && BlueKills <= RedKills && RedKills > 0;
+            RedKills = red;
+            BlueKills = blue;
+            if (redTook)
+                QueueLead(Hd2Team.Red);
+            else if (blueTook)
+                QueueLead(Hd2Team.Blue);
+        }
+
+        if (!Decided)
+        {
+            TimeLeft = match.SecondsLeft;
+            PumpLead();
+            if (match.Phase == NetOver)
+                End((Hd2Team)match.Winner);
+        }
+
+        if (!gatesOpen && Time.time >= gatesOpenAt)
+        {
+            gatesOpen = true;
+            Hd2SpawnField.SetLocked(false);
+        }
+
+        return true;
+    }
+
+    void PublishScore(byte phase, float seconds)
+    {
+        publishedRed = RedKills;
+        publishedBlue = BlueKills;
+        nextPublish = Time.unscaledTime + 5f;
+        Hd2Team winner = Hd2Team.None;
+        if (RedKills > BlueKills)
+            winner = Hd2Team.Red;
+        else if (BlueKills > RedKills)
+            winner = Hd2Team.Blue;
+        Hd2NetMatch.Current.Publish(0, phase, seconds, RedKills, BlueKills, winner);
     }
 
     /// <summary>
@@ -401,6 +504,9 @@ public class Hd2Shootout : MonoBehaviour
     public static void NoteKill(Hd2Team team)
     {
         if (!Present || Decided || team == Hd2Team.None || Hd2Elimination.Active)
+            return;
+        // Online the server keeps the score; clients show what it publishes.
+        if (Hd2Session.Online && !Hd2Session.Hosting)
             return;
 
         int redBefore = RedKills;

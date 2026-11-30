@@ -61,6 +61,7 @@ public class Hd2MainMenu : MonoBehaviour
         public int players;
         public int capacity;
         public bool online;
+        public Hd2Session.Room room; // the online room to join
         public string modeLabel; // shown instead of the mode's name (test maps)
     }
 
@@ -652,10 +653,15 @@ public class Hd2MainMenu : MonoBehaviour
             new Server { name = "Practice Arena 1", map = MapScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10 },
             new Server { name = "Practice Arena 2", map = MapScene, mode = Hd2GameMode.Mode.Elimination, players = 1, capacity = 10 },
             new Server { name = "Practice Arena 3", map = MapScene, mode = Hd2GameMode.Mode.ControlPoint, players = 1, capacity = 10 },
-            new Server { name = "hd2-test (online)", map = MapScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = -1, capacity = 10, online = true },
             // Work-in-progress map, offline only, for feeling out its scale.
             new Server { name = "Payload Race (test)", map = PayloadRaceScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Payload Race" },
         };
+        // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the test map.
+        for (int i = 0; i < Hd2Session.Rooms.Length; i++)
+        {
+            Hd2Session.Room room = Hd2Session.Rooms[i];
+            servers.Insert(servers.Count - 1, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
+        }
 
         for (int r = 0; r < servers.Count; r++)
         {
@@ -784,7 +790,7 @@ public class Hd2MainMenu : MonoBehaviour
         {
             joining = true;
             SetStatus(Hd2Session.JoiningMessage);
-            Hd2Session.Join();
+            Hd2Session.Join(server.room);
             return;
         }
 

@@ -325,8 +325,8 @@ public class Hd2Elimination : MonoBehaviour
         }
     }
 
-    // The server needs at least one player on each team to play a round.
-    static bool RoomReady()
+    /// <summary>Online: the room has at least one player on each team (needed to play).</summary>
+    public static bool RoomReady()
     {
         bool red = false;
         bool blue = false;

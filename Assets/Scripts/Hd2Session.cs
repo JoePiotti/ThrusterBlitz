@@ -8,38 +8,44 @@ using UnityEngine.InputSystem.XR;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// One Fusion server room named hd2-test. The server loads Shootout and stays there,
-/// playing Elimination (TestMode). Clients join that room. A capsule is spawned only after the client has loaded Shootout.
+/// Online rooms. Each room is one Fusion server playing one game mode on one map (Rooms).
+/// A server process runs one room, picked with -hd2Room name on its command line (or
+/// HD2 > Server Room in the Editor); run one server per room, each on its own port
+/// (-hd2Port). The server loads the room's map and stays there; clients join a room by
+/// name from the title. A body is spawned only after the client has loaded the map.
 /// </summary>
 public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 {
-    public const string SessionName = "hd2-test";
-    public const string JoinMarker = "hd2-test";
-    public const string JoinFailMessage = "Could not join hd2-test";
-    public const string JoiningMessage = "Joining hd2-test";
-    /// <summary>The mode the test room plays. Server and clients both load Shootout in it.</summary>
-    public const Hd2GameMode.Mode TestMode = Hd2GameMode.Mode.Elimination;
+    /// <summary>An online room: its session name, title-screen name, game mode and map.</summary>
+    public sealed class Room
+    {
+        public string Name;
+        public string Label;
+        public Hd2GameMode.Mode Mode;
+        public string Scene;
+    }
+
+    /// <summary>Every online room. The game modes here are the ones the server runs for everyone.</summary>
+    public static readonly Room[] Rooms =
+    {
+        new Room { Name = "hd2-elimination", Label = "Elimination (online)", Mode = Hd2GameMode.Mode.Elimination, Scene = "Shootout" },
+        new Room { Name = "hd2-deathmatch", Label = "Team Deathmatch (online)", Mode = Hd2GameMode.Mode.TeamDeathmatch, Scene = "Shootout" }
+    };
+
+    public const string JoinFailMessage = "Could not join the room";
+    public const string JoiningMessage = "Joining the room";
     const string PlayerResource = "Hd2NetPlayer";
     const string MatchResource = "Hd2NetMatch";
     const string PlayAsServerKey = "Hd2PlayAsServer";
-    const string LostLabel = "hd2-test\nconnection lost";
+    /// <summary>Editor: the room HD2 > Play As Server opens (SessionState).</summary>
+    public const string ServerRoomKey = "Hd2ServerRoom";
     const float JoinTimeout = 30f;
     const int ReadyResends = 8;
+    const int MaxShownPlayers = 10;
 
-    static readonly string[] CountLabels =
-    {
-        "hd2-test\n0 players",
-        "hd2-test\n1 player",
-        "hd2-test\n2 players",
-        "hd2-test\n3 players",
-        "hd2-test\n4 players",
-        "hd2-test\n5 players",
-        "hd2-test\n6 players",
-        "hd2-test\n7 players",
-        "hd2-test\n8 players",
-        "hd2-test\n9 players",
-        "hd2-test\n10 players"
-    };
+    Room room;
+    string[] countLabels;
+    string lostLabel;
 
     static readonly ReliableKey ReadyKey = ReliableKey.FromInts(0x48443201, 0, 0, 0);
 
@@ -99,31 +105,67 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         {
             UnityEditor.SessionState.SetBool(PlayAsServerKey, false);
             hostPending = true;
-            Begin(GameMode.Server);
+            Begin(GameMode.Server, ServerRoom());
             return;
         }
 #endif
         if (hostPending)
         {
             Debug.Log("Hd2 server restarted after the title unloaded.");
-            Begin(GameMode.Server);
+            Begin(GameMode.Server, ServerRoom());
             return;
         }
 
         if (IsServerProcess())
         {
             hostPending = true;
-            Begin(GameMode.Server);
+            Begin(GameMode.Server, ServerRoom());
         }
     }
 
-    public static void Join()
+    public static void Join(Room room)
     {
+        if (room == null)
+            return;
         if (active != null && active.mode == GameMode.Server)
             return;
         if (active != null)
             active.Retire();
-        Begin(GameMode.Client);
+        Begin(GameMode.Client, room);
+    }
+
+    /// <summary>The room this game is in or joining, or null offline.</summary>
+    public static Room Current => active != null ? active.room : null;
+
+    /// <summary>The room a server process runs: -hd2Room name, or the Editor's choice, else the first.</summary>
+    static Room ServerRoom()
+    {
+        string wanted = ArgAfter("-hd2Room");
+#if UNITY_EDITOR
+        if (string.IsNullOrEmpty(wanted))
+            wanted = UnityEditor.SessionState.GetString(ServerRoomKey, "");
+#endif
+        for (int i = 0; i < Rooms.Length; i++)
+        {
+            if (Rooms[i].Name == wanted)
+                return Rooms[i];
+        }
+
+        if (!string.IsNullOrEmpty(wanted))
+            Debug.LogWarning("Hd2 has no room " + wanted + "; running " + Rooms[0].Name);
+        return Rooms[0];
+    }
+
+    static string ArgAfter(string flag)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == flag)
+                return args[i + 1];
+        }
+
+        return null;
     }
 
     /// <summary>True while this game is in an online room, as the server or a client.</summary>
@@ -161,7 +203,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 #endif
     }
 
-    static void Begin(GameMode mode)
+    static void Begin(GameMode mode, Room room)
     {
         if (active != null)
             return;
@@ -178,11 +220,16 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             }
         }
 
-        Hd2GameMode.Selected = TestMode;
+        Hd2GameMode.Selected = room.Mode;
         var host = new GameObject("Hd2Session");
         DontDestroyOnLoad(host);
         var session = host.AddComponent<Hd2Session>();
         session.mode = mode;
+        session.room = room;
+        session.countLabels = new string[MaxShownPlayers + 1];
+        for (int i = 0; i <= MaxShownPlayers; i++)
+            session.countLabels[i] = room.Name + "\n" + i + (i == 1 ? " player" : " players");
+        session.lostLabel = room.Name + "\nconnection lost";
         session.StartSession();
     }
 
@@ -240,16 +287,19 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         var args = new StartGameArgs
         {
             GameMode = mode,
-            SessionName = SessionName,
+            SessionName = room.Name,
             SceneManager = sceneManager
         };
 
         if (mode == GameMode.Server)
         {
-            int index = SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/Shootout.unity");
+            // Several rooms on one machine each need their own port.
+            if (ushort.TryParse(ArgAfter("-hd2Port"), out ushort port))
+                args.Address = NetAddress.Any(port);
+            int index = SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/" + room.Scene + ".unity");
             if (index < 0)
             {
-                Debug.LogError("Hd2 Shootout is not in the build.");
+                Debug.LogError("Hd2 " + room.Scene + " is not in the build.");
                 hostPending = false;
                 return;
             }
@@ -264,7 +314,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             StartGameResult result = await runner.StartGame(args);
             if (result.Ok)
             {
-                Debug.Log("Hd2 session " + mode + " " + SessionName);
+                Debug.Log("Hd2 session " + mode + " " + room.Name);
                 return;
             }
 
@@ -404,7 +454,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 
     void SeatAndSpawn(PlayerRef player)
     {
-        if (!sceneReady || !ShootoutLoaded() || playerPrefab == null || runner == null)
+        if (!sceneReady || !RoomSceneLoaded() || playerPrefab == null || runner == null)
             return;
         if (!runner.IsPlayerValid(player) || Listed(spawnedPlayers, player))
             return;
@@ -582,9 +632,9 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         int count = members.Count;
         if (count < 0)
             count = 0;
-        if (count >= CountLabels.Length)
-            count = CountLabels.Length - 1;
-        string next = CountLabels[count];
+        if (count >= countLabels.Length)
+            count = countLabels.Length - 1;
+        string next = countLabels[count];
         if (roomLabel.text == next)
             return;
         roomLabel.text = next;
@@ -594,9 +644,9 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     {
         if (roomLabel == null)
             return;
-        if (roomLabel.text == LostLabel)
+        if (roomLabel.text == lostLabel)
             return;
-        roomLabel.text = LostLabel;
+        roomLabel.text = lostLabel;
     }
 
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
@@ -610,10 +660,10 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             waiting.Add(player);
     }
 
-    static bool ShootoutLoaded()
+    bool RoomSceneLoaded()
     {
         Scene scene = SceneManager.GetActiveScene();
-        return scene.IsValid() && scene.name == "Shootout";
+        return scene.IsValid() && scene.name == room.Scene;
     }
 
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
@@ -629,7 +679,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             if (!keptOpen)
             {
                 keptOpen = true;
-                Debug.Log("Hd2 room " + SessionName + " stays open");
+                Debug.Log("Hd2 room " + room.Name + " stays open");
             }
         }
     }
@@ -697,7 +747,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnConnectedToServer(NetworkRunner runner)
     {
-        Debug.Log("Hd2 connected to " + SessionName);
+        Debug.Log("Hd2 connected to " + room.Name);
     }
 
     public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)

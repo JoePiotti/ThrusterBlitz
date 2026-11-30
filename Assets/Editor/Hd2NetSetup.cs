@@ -48,6 +48,26 @@ public static class Hd2NetSetup
         Debug.Log("Hd2 net match saved.");
     }
 
+    [MenuItem("HD2/Server Room/Elimination")]
+    static void RoomElimination() => SessionState.SetString(Hd2Session.ServerRoomKey, "hd2-elimination");
+
+    [MenuItem("HD2/Server Room/Elimination", true)]
+    static bool RoomEliminationCheck() => Check("HD2/Server Room/Elimination", "hd2-elimination");
+
+    [MenuItem("HD2/Server Room/Team Deathmatch")]
+    static void RoomDeathmatch() => SessionState.SetString(Hd2Session.ServerRoomKey, "hd2-deathmatch");
+
+    [MenuItem("HD2/Server Room/Team Deathmatch", true)]
+    static bool RoomDeathmatchCheck() => Check("HD2/Server Room/Team Deathmatch", "hd2-deathmatch");
+
+    static bool Check(string path, string room)
+    {
+        string chosen = SessionState.GetString(Hd2Session.ServerRoomKey, Hd2Session.Rooms[0].Name);
+        Menu.SetChecked(path, chosen == room);
+        return true;
+    }
+
+    /// <summary>Plays this Editor as the server of the room chosen under HD2 > Server Room.</summary>
     [MenuItem("HD2/Play As Server")]
     public static void PlayAsServer()
     {
