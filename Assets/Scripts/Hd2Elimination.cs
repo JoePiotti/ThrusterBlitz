@@ -13,6 +13,12 @@ using UnityEngine;
 ///
 /// After each round the announcer calls the scoring team and the score, winner's points
 /// first ("Red Team Scores, five, three"), from clips in Resources/Audio/Elimination.
+///
+/// Online (Hd2Session) the server runs the rounds for everyone and publishes them on
+/// Hd2NetMatch; each client follows that instead of keeping its own clock. A player's
+/// own headset says whether they are still standing (Hd2NetPlayer.ReportedAlive), and the
+/// server counts those. Online matches have no bots yet, and wait until both teams have
+/// a player. Blitz Ace is offline only for now (kills are not shared yet).
 /// </summary>
 public class Hd2Elimination : MonoBehaviour
 {
@@ -47,6 +53,13 @@ public class Hd2Elimination : MonoBehaviour
     static readonly Color AceGold = new Color(1f, 0.84f, 0.35f, 1f);
     Phase phase = Phase.Starting;
     float phaseEndsAt;
+
+    // ---- Online ----
+    const string WaitingNote = "WAITING FOR PLAYERS";
+    // Rounds begun (server and offline), or the server's round last followed (client).
+    int round;
+    int followedRound = -1;
+    bool botsPulled;
     float goShownUntil = -1f;
     AudioSource voice;
     AudioClip buzzer;
@@ -199,10 +212,34 @@ public class Hd2Elimination : MonoBehaviour
 
     void Update()
     {
+        if (Hd2Session.Online)
+        {
+            PullBots();
+            if (!Hd2Session.Hosting)
+            {
+                if (Hd2NetMatch.Following)
+                    Follow();
+                else
+                    HudNote = WaitingNote;
+                return;
+            }
+        }
+
         switch (phase)
         {
             case Phase.Starting:
                 // First frame: Hd2Shootout has filled and placed the teams.
+                // Online, the server waits for a player on each team.
+                if (Hd2Session.Online && !RoomReady())
+                {
+                    if (HudNote != WaitingNote)
+                    {
+                        HudNote = WaitingNote;
+                        Publish(Phase.Starting, 0f);
+                    }
+                    Show(RoundSeconds);
+                    break;
+                }
                 BeginRound();
                 break;
 
@@ -218,24 +255,16 @@ public class Hd2Elimination : MonoBehaviour
                 SeatBots();
                 phase = Phase.Countdown;
                 phaseEndsAt = Time.time + CountdownSeconds;
-                if (countdownClip != null)
-                {
-                    countdownSource.Stop();
-                    countdownSource.Play();
-                }
+                PlayCountdown();
+                Publish(Phase.Countdown, CountdownSeconds);
                 break;
 
             case Phase.Countdown:
                 Show(RoundSeconds);
                 if (Time.time >= phaseEndsAt)
                 {
-                    Hd2SpawnField.SetLocked(false);
-                    ShowBaseShields(false);
-                    phase = Phase.Live;
-                    phaseEndsAt = Time.time + RoundSeconds;
-                    goShownUntil = Time.time + GoShownSeconds;
-                    roundKills.Clear();
-                    CountAlive(out redAtGo, out blueAtGo);
+                    OpenGates(RoundSeconds);
+                    Publish(Phase.Live, RoundSeconds);
                 }
                 break;
 
@@ -249,8 +278,135 @@ public class Hd2Elimination : MonoBehaviour
                 break;
 
             case Phase.Between:
-                if (Time.time >= phaseEndsAt)
-                    BeginRound();
+                if (Time.time < phaseEndsAt)
+                    break;
+                if (Hd2Session.Online && !RoomReady())
+                {
+                    phase = Phase.Starting;
+                    break;
+                }
+                BeginRound();
+                break;
+        }
+    }
+
+    void PlayCountdown()
+    {
+        if (countdownClip == null)
+            return;
+        countdownSource.Stop();
+        countdownSource.Play();
+    }
+
+    void OpenGates(float roundSeconds)
+    {
+        Hd2SpawnField.SetLocked(false);
+        ShowBaseShields(false);
+        phase = Phase.Live;
+        phaseEndsAt = Time.time + roundSeconds;
+        goShownUntil = Time.time + GoShownSeconds;
+        roundKills.Clear();
+        CountAlive(out redAtGo, out blueAtGo);
+    }
+
+    // ---- Online ----
+
+    // Online matches are players only for now: every bot leaves the match.
+    void PullBots()
+    {
+        if (botsPulled)
+            return;
+        botsPulled = true;
+        var bots = FindObjectsByType<Hd2EnemyBot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < bots.Length; i++)
+        {
+            if (bots[i] != null)
+                bots[i].PullFromMatch();
+        }
+    }
+
+    // The server needs at least one player on each team to play a round.
+    static bool RoomReady()
+    {
+        bool red = false;
+        bool blue = false;
+        var players = Hd2NetPlayer.All;
+        for (int i = 0; i < players.Count; i++)
+        {
+            if (players[i] == null)
+                continue;
+            if (players[i].team == Hd2Team.Red)
+                red = true;
+            else if (players[i].team == Hd2Team.Blue)
+                blue = true;
+        }
+
+        return red && blue;
+    }
+
+    void Publish(Phase published, float seconds, Hd2Team winner = Hd2Team.None)
+    {
+        if (Hd2NetMatch.Serving)
+            Hd2NetMatch.Current.Publish(round, (byte)published, seconds, RedPoints, BluePoints, winner);
+    }
+
+    // A client plays the server's rounds: the same reset, arming, countdown, gates and
+    // round call as offline, each step when the server's match reaches it.
+    void Follow()
+    {
+        Hd2NetMatch match = Hd2NetMatch.Current;
+        RedPoints = match.Red;
+        BluePoints = match.Blue;
+        Phase server = (Phase)match.Phase;
+
+        if (server == Phase.Starting)
+        {
+            HudNote = WaitingNote;
+            Show(RoundSeconds);
+            return;
+        }
+
+        // A new round (the server starts each one at its countdown). A player who joins
+        // mid-round joins in at once.
+        if (match.Round != followedRound && (server == Phase.Countdown || server == Phase.Live))
+        {
+            followedRound = match.Round;
+            BeginRound();
+            return;
+        }
+
+        switch (phase)
+        {
+            case Phase.Arming:
+                ArmEveryone();
+                phase = Phase.Seating;
+                break;
+
+            case Phase.Seating:
+                SeatBots();
+                phase = Phase.Countdown;
+                phaseEndsAt = Time.time + (server == Phase.Countdown ? match.SecondsLeft : 0f);
+                // The 3, 2, 1, GO call plays only from the top, or it would end after GO.
+                if (server == Phase.Countdown && match.SecondsLeft > CountdownSeconds - 0.4f)
+                    PlayCountdown();
+                break;
+
+            case Phase.Countdown:
+                if (server == Phase.Countdown)
+                    phaseEndsAt = Time.time + match.SecondsLeft;
+                Show(RoundSeconds);
+                if (server == Phase.Live || server == Phase.Between || server == Phase.Over)
+                    OpenGates(server == Phase.Live ? match.SecondsLeft : 0f);
+                break;
+
+            case Phase.Live:
+                if (server == Phase.Live)
+                {
+                    phaseEndsAt = Time.time + match.SecondsLeft;
+                    Show(match.SecondsLeft);
+                }
+                else if ((server == Phase.Between || server == Phase.Over) && match.Round == followedRound)
+                    Present((Hd2Team)match.Winner);
                 break;
         }
     }
@@ -262,6 +418,8 @@ public class Hd2Elimination : MonoBehaviour
 
     void BeginRound()
     {
+        if (!Hd2NetMatch.Following)
+            round++;
         ShowBaseShields(true);
         Hd2SpawnField.SetLocked(true);
         HudNote = null;
@@ -384,10 +542,27 @@ public class Hd2Elimination : MonoBehaviour
             weapons[weapon](left);
     }
 
-    static void CountAlive(out int red, out int blue)
+    void CountAlive(out int red, out int blue)
     {
         red = 0;
         blue = 0;
+        if (Hd2Session.Hosting)
+        {
+            // Online the server has no fighters of its own: each player's headset says
+            // whether they are standing. One that has not reported this round yet is
+            // still getting up at their base, so they count as standing.
+            var net = Hd2NetPlayer.All;
+            for (int i = 0; i < net.Count; i++)
+            {
+                if (net[i] == null)
+                    continue;
+                if (net[i].ReportedRound < round || net[i].ReportedAlive)
+                    Tally(net[i].team, ref red, ref blue);
+            }
+
+            return;
+        }
+
         var players = FindObjectsByType<Hd2Locomotion>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         for (int i = 0; i < players.Length; i++)
         {
@@ -451,17 +626,28 @@ public class Hd2Elimination : MonoBehaviour
 
     void EndRound(Hd2Team winner)
     {
-        // Guns go quiet the moment the round is decided, until the next round's GO.
-        Hd2SpawnField.SetLocked(true);
-        CancelPlayerTravel();
         if (winner == Hd2Team.Red)
             RedPoints++;
         else if (winner == Hd2Team.Blue)
             BluePoints++;
+        Present(winner);
+        if (phase == Phase.Over)
+            Publish(Phase.Over, 0f, winner);
+        else
+            Publish(Phase.Between, BetweenRoundsSeconds, winner);
+    }
+
+    // The round is decided and the points are counted: stop the round and call it. Online
+    // clients run this when the server's round ends, with the server's points.
+    void Present(Hd2Team winner)
+    {
+        // Guns go quiet the moment the round is decided, until the next round's GO.
+        Hd2SpawnField.SetLocked(true);
+        CancelPlayerTravel();
         Show(0f);
 
         // A Blitz Ace is called first, then the usual score call.
-        Hd2Health ace = FindAce(winner);
+        Hd2Health ace = Hd2Session.Online ? null : FindAce(winner);
         if (ace != null)
         {
             Hd2MatchStats.NameAndColor(ace, out string aceName, out Color aceColor);

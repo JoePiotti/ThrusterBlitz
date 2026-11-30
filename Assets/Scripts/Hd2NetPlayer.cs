@@ -41,10 +41,22 @@ public class Hd2NetPlayer : NetworkBehaviour
     /// <summary>This headset's own networked body, while online.</summary>
     public static Hd2NetPlayer Mine { get; private set; }
 
+    /// <summary>Every player body in the room on this game, own included.</summary>
+    public static readonly System.Collections.Generic.List<Hd2NetPlayer> All = new System.Collections.Generic.List<Hd2NetPlayer>(10);
+
+    /// <summary>
+    /// Whether this player's own headset last said they are standing, and in which online
+    /// round (Hd2NetMatch.Round) it said so. The server's Elimination counts these.
+    /// </summary>
+    public bool ReportedAlive { get; private set; } = true;
+    public int ReportedRound { get; private set; }
+    bool shownAlive = true;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
         Mine = null;
+        All.Clear();
     }
 
     Hd2Health proxyHealth;
@@ -105,6 +117,8 @@ public class Hd2NetPlayer : NetworkBehaviour
         }
 
         team = TeamFromSpawn();
+        if (!All.Contains(this))
+            All.Add(this);
         BuildBody();
 
         proxyHealth = gameObject.AddComponent<Hd2Health>();
@@ -142,6 +156,7 @@ public class Hd2NetPlayer : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        All.Remove(this);
         if (Mine == this)
             Mine = null;
         Hd2Identity.Changed -= SendIdentity;
@@ -260,6 +275,10 @@ public class Hd2NetPlayer : NetworkBehaviour
 
         if (posed)
             PoseRemote();
+        if (posed && shownAlive != ReportedAlive)
+            ShowAlive(ReportedAlive);
+        if (ReportedAlive && proxyHealth != null && proxyHealth.IsDead)
+            proxyHealth.HealToFull();
 
         if (proxyHealth != null && proxyHealth.IsDead && sawFeet)
         {
@@ -309,7 +328,32 @@ public class Hd2NetPlayer : NetworkBehaviour
             right != null ? right.position : feet,
             right != null ? right.rotation : Quaternion.identity,
             GunId(left),
-            GunId(right));
+            GunId(right),
+            LocalAlive(),
+            Hd2NetMatch.Current != null ? Hd2NetMatch.Current.Round : 0);
+    }
+
+    bool LocalAlive()
+    {
+        Hd2Health life = owner != null ? owner.GetComponent<Hd2Health>() : null;
+        return life == null || !life.IsDead;
+    }
+
+    // A player who is down (Elimination holds the dead until the next round) flies a free
+    // camera; their pose still comes in, so their robot, guns and hit box are hidden instead.
+    void ShowAlive(bool alive)
+    {
+        shownAlive = alive;
+        Transform body = transform.Find("Body");
+        if (body != null)
+            body.gameObject.SetActive(alive);
+        if (gunL != null)
+            gunL.SetActive(alive);
+        if (gunR != null)
+            gunR.SetActive(alive);
+        var solid = GetComponent<CapsuleCollider>();
+        if (solid != null)
+            solid.enabled = alive;
     }
 
     static int GunId(Transform hand)
@@ -344,10 +388,19 @@ public class Hd2NetPlayer : NetworkBehaviour
         Vector3 rightPosition,
         Quaternion rightRotation,
         int leftWeapon,
-        int rightWeapon)
+        int rightWeapon,
+        NetworkBool alive,
+        int round)
     {
         if (Object.HasInputAuthority)
             return;
+
+        // A report from before the current round (sent before the player respawned) is stale.
+        if (round >= ReportedRound)
+        {
+            ReportedRound = round;
+            ReportedAlive = alive;
+        }
 
         transform.SetPositionAndRotation(feet, Quaternion.Euler(0f, yaw, 0f));
         leftPos = leftPosition;
@@ -571,6 +624,8 @@ public class Hd2NetPlayer : NetworkBehaviour
                 wristCache = FindWrist(shown.transform);
                 // After mirroring, so the gun finds the mirrored muzzle.
                 Hd2NetShots.AddReplayGun(shown, gun);
+                if (!shownAlive)
+                    shown.SetActive(false);
             }
         }
 
@@ -640,6 +695,10 @@ public class Hd2NetPlayer : NetworkBehaviour
         if (avatar != null)
             avatar.SetArmorColor(player.teamColor);
         player.ReturnToBase();
+        // Rounds put this player back where the server seated their body, on their team's side.
+        Hd2Health life = player.GetComponent<Hd2Health>();
+        if (life != null)
+            life.PinSpawn(transform.position, transform.rotation);
     }
 
     void BuildBody()

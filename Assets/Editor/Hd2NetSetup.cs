@@ -33,6 +33,21 @@ public static class Hd2NetSetup
         Debug.Log("Hd2 net player saved.");
     }
 
+    const string MatchPath = "Assets/Resources/Hd2NetMatch.prefab";
+
+    /// <summary>The online match state object the server spawns in each room (Hd2NetMatch).</summary>
+    [MenuItem("HD2/Create Net Match")]
+    public static void CreateMatch()
+    {
+        var match = new GameObject("Hd2NetMatch");
+        match.AddComponent<NetworkObject>();
+        match.AddComponent<Hd2NetMatch>();
+        PrefabUtility.SaveAsPrefabAsset(match, MatchPath);
+        Object.DestroyImmediate(match);
+        NetworkProjectConfigUtilities.RebuildPrefabTable();
+        Debug.Log("Hd2 net match saved.");
+    }
+
     [MenuItem("HD2/Play As Server")]
     public static void PlayAsServer()
     {

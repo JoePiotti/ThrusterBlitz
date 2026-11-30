@@ -20,6 +20,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     /// <summary>The mode the test room plays. Server and clients both load Shootout in it.</summary>
     public const Hd2GameMode.Mode TestMode = Hd2GameMode.Mode.Elimination;
     const string PlayerResource = "Hd2NetPlayer";
+    const string MatchResource = "Hd2NetMatch";
     const string PlayAsServerKey = "Hd2PlayAsServer";
     const string LostLabel = "hd2-test\nconnection lost";
     const float JoinTimeout = 30f;
@@ -124,6 +125,12 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             active.Retire();
         Begin(GameMode.Client);
     }
+
+    /// <summary>True while this game is in an online room, as the server or a client.</summary>
+    public static bool Online => active != null && active.runner != null && active.runner.IsRunning;
+
+    /// <summary>True on the server of an online room: it runs the match for everyone.</summary>
+    public static bool Hosting => Online && active.runner.IsServer;
 
     public static void NoteLocalBody()
     {
@@ -483,10 +490,33 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         }
     }
 
+    static void StandDownLocalRig()
+    {
+        var rigs = FindObjectsByType<Hd2Locomotion>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < rigs.Length; i++)
+        {
+            if (rigs[i] != null)
+                rigs[i].gameObject.SetActive(false);
+        }
+    }
+
+    // The match state everyone follows (Hd2NetMatch), one per room.
+    void SpawnMatch()
+    {
+        if (runner == null || Hd2NetMatch.Current != null)
+            return;
+        var prefab = Resources.Load<NetworkObject>(MatchResource);
+        if (prefab == null)
+        {
+            Debug.LogError("Hd2 is missing Resources/Hd2NetMatch.");
+            return;
+        }
+
+        runner.Spawn(prefab, Vector3.zero, Quaternion.identity);
+    }
+
     void EnsureView()
     {
-        if (runner != null && runner.GameMode == GameMode.Server)
-            return;
         if (Camera.main != null)
             return;
 
@@ -642,6 +672,11 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         if (runner != null && runner.IsServer)
         {
             hostPending = false;
+            // The server is not a fighter: its copy of the scene's player rig would count as a
+            // living player in every round. A plain camera watches instead.
+            StandDownLocalRig();
+            EnsureView();
+            SpawnMatch();
             ShowRoomLabel();
             ApplyLabel();
             for (int i = 0; i < ready.Count; i++)
