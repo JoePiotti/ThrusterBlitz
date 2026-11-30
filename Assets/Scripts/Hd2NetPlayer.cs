@@ -26,6 +26,17 @@ public class Hd2NetPlayer : NetworkBehaviour
     [Networked] NetworkString<_32> NetName { get; set; }
     [Networked] NetworkString<_8> NetClan { get; set; }
 
+    // This player's match numbers, as their own headset counts them (Hd2MatchStats).
+    [Networked] public int NetKills { get; private set; }
+    [Networked] public int NetDeaths { get; private set; }
+    [Networked] public int NetStreak { get; private set; }
+    [Networked] public int NetScore { get; private set; }
+    int sentKills = -1;
+    int sentDeaths = -1;
+    int sentStreak = -1;
+    int sentScore = -1;
+    float nextStats;
+
     /// <summary>"[TAG] Name" for this player, as everyone sees it.</summary>
     public string DisplayName
     {
@@ -258,11 +269,46 @@ public class Hd2NetPlayer : NetworkBehaviour
         Hd2NetShots.Replay(gun.GetComponentInChildren<IHd2NetGun>(true), origin, direction, charged, aim, pattern);
     }
 
+    /// <summary>This player's id in the room.</summary>
+    public int PlayerId => Object != null && Object.IsValid ? Object.InputAuthority.PlayerId : -1;
+
     public void RelayHit(float amount, Hd2Team killerTeam)
     {
         if (amount <= 0f || Object == null || !Object.IsValid || Object.HasInputAuthority)
             return;
-        RPC_TakeHit(amount, (int)killerTeam);
+        // Only the local player's own shots hit another player's body here, so they are the shooter.
+        int shooter = Mine != null ? Mine.PlayerId : -1;
+        RPC_TakeHit(amount, (int)killerTeam, shooter);
+    }
+
+    // The victim's headset reports who killed them; the server tells that shooter's headset.
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    void RPC_ReportKill(int shooter)
+    {
+        for (int i = 0; i < All.Count; i++)
+        {
+            Hd2NetPlayer killer = All[i];
+            if (killer != null && killer != this && killer.PlayerId == shooter)
+            {
+                killer.RPC_CreditKill(PlayerId);
+                return;
+            }
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+    void RPC_CreditKill(int victim)
+    {
+        Hd2Locomotion player = UnityEngine.Object.FindFirstObjectByType<Hd2Locomotion>();
+        Hd2Health killer = player != null ? player.GetComponent<Hd2Health>() : null;
+        Hd2Health body = null;
+        for (int i = 0; i < All.Count; i++)
+        {
+            if (All[i] != null && All[i].PlayerId == victim)
+                body = All[i].proxyHealth;
+        }
+
+        Hd2MatchStats.NoteRemoteKill(killer, body);
     }
 
     public override void Render()
@@ -270,6 +316,7 @@ public class Hd2NetPlayer : NetworkBehaviour
         if (Object.HasInputAuthority)
         {
             SendPose();
+            SendStats();
             return;
         }
 
@@ -331,6 +378,30 @@ public class Hd2NetPlayer : NetworkBehaviour
             GunId(right),
             LocalAlive(),
             Hd2NetMatch.Current != null ? Hd2NetMatch.Current.Round : 0);
+    }
+
+    void SendStats()
+    {
+        if (owner == null || Time.unscaledTime < nextStats)
+            return;
+        nextStats = Time.unscaledTime + 0.5f;
+        Hd2MatchStats.Totals(owner, out int kills, out int deaths, out int streak, out int score);
+        if (kills == sentKills && deaths == sentDeaths && streak == sentStreak && score == sentScore)
+            return;
+        sentKills = kills;
+        sentDeaths = deaths;
+        sentStreak = streak;
+        sentScore = score;
+        RPC_SetStats(kills, deaths, streak, score);
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    void RPC_SetStats(int kills, int deaths, int streak, int score)
+    {
+        NetKills = Mathf.Max(0, kills);
+        NetDeaths = Mathf.Max(0, deaths);
+        NetStreak = Mathf.Max(0, streak);
+        NetScore = Mathf.Max(0, score);
     }
 
     bool LocalAlive()
@@ -668,7 +739,7 @@ public class Hd2NetPlayer : NetworkBehaviour
     }
 
     [Rpc(RpcSources.All, RpcTargets.InputAuthority)]
-    void RPC_TakeHit(float amount, int killerTeam)
+    void RPC_TakeHit(float amount, int killerTeam, int shooter)
     {
         Hd2Locomotion player = UnityEngine.Object.FindFirstObjectByType<Hd2Locomotion>();
         if (player == null)
@@ -678,6 +749,8 @@ public class Hd2NetPlayer : NetworkBehaviour
             return;
 
         life.ApplyHit(amount, false, true);
+        if (life.IsDead && shooter >= 0 && shooter != PlayerId)
+            RPC_ReportKill(shooter);
         Hd2Team side = (Hd2Team)killerTeam;
         if (life.IsDead && Hd2Shootout.Present && side != Hd2Team.None && side != player.team)
             Hd2Shootout.NoteKill(side);

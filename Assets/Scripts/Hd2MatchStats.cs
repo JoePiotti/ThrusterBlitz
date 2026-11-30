@@ -22,6 +22,12 @@ using UnityEngine.SceneManagement;
 ///   triple 100, a quad 150, five or more 200 (MultiKillPoints). Points are paid as each
 ///   kill lands, so a triple pays 50 on the second kill and 50 more on the third.
 /// - Match end: 100 points (StreakBonusPoints) times the best kill streak of the match. Ping is for the HUD (LocalPingMs).
+///
+/// Online each headset keeps its own player's numbers: their deaths, the damage they deal
+/// and the kills credited to them. A kill is decided by the victim's headset, which knows
+/// whose hit finished them (NoteRemoteKill on the shooter's headset); a remote player's
+/// body dying on this headset counts nothing. Each headset sends its totals to the
+/// server (Hd2NetPlayer), so every scoreboard, late joiners' too, shows the same numbers.
 /// </summary>
 public static class Hd2MatchStats
 {
@@ -105,6 +111,9 @@ public static class Hd2MatchStats
     {
         if (victim == null)
             return;
+        // Another player's body online: their own headset counts the death and credits the kill.
+        if (victim.GetComponent<Hd2NetPlayer>() != null)
+            return;
 
         Add(victim, 0, 1);
         if (killer == null)
@@ -130,6 +139,37 @@ public static class Hd2MatchStats
             NameAndColor(victim, out string victimName, out Color victimColor);
             hud.AddKill(victimName, victimColor);
         }
+    }
+
+    /// <summary>
+    /// Online: the victim's headset says the local player's hit killed them. Counts the kill,
+    /// its points, multi-kill and streak for killer, and adds it to the kill feed.
+    /// </summary>
+    public static void NoteRemoteKill(Hd2Health killer, Hd2Health victim)
+    {
+        if (killer == null)
+            return;
+        Add(killer, 1, 0);
+        AddScore(killer, KillPoints);
+        if (victim != null)
+            EnemyKilled?.Invoke(victim, killer);
+
+        Hd2Hud hud = killer.GetComponent<Hd2Hud>();
+        if (hud != null && victim != null)
+        {
+            NameAndColor(victim, out string victimName, out Color victimColor);
+            hud.AddKill(victimName, victimColor);
+        }
+    }
+
+    /// <summary>A fighter's kills, deaths, current streak and score this match.</summary>
+    public static void Totals(Component who, out int kills, out int deaths, out int streak, out int score)
+    {
+        Tally tally = TallyOf(who);
+        kills = tally.Kills;
+        deaths = tally.Deaths;
+        streak = tally.Streak;
+        score = tally.Score;
     }
 
     /// <summary>A fighter's shown name and team color (bot, network player or local player).</summary>
@@ -421,15 +461,15 @@ public static class Hd2MatchStats
             if (other.Object == null || !other.Object.IsValid || other.Object.HasInputAuthority)
                 continue;
 
-            Tally tally = TallyOf(other);
+            // Their own headset's numbers, through the server.
             rows.Add(new Row
             {
                 Rank = 1,
                 Name = other.DisplayName,
-                Kills = tally.Kills,
-                Deaths = tally.Deaths,
-                Streak = tally.Streak,
-                Score = tally.Score,
+                Kills = other.NetKills,
+                Deaths = other.NetDeaths,
+                Streak = other.NetStreak,
+                Score = other.NetScore,
                 Team = other.team,
                 Dead = IsDown(other)
             });
