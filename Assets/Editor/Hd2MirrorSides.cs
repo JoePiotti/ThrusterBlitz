@@ -44,29 +44,32 @@ public static class Hd2MirrorSides
         //    is rebuilt from its own shape data.
         int rebuilt = Rebuild(blue);
 
-        // 1. Empty Red Side. Old copies may still share Blue Side's meshes, so they get their
-        //    own first; deleting them then can't take Blue Side's meshes with them.
-        foreach (ProBuilderMesh pb in red.GetComponentsInChildren<ProBuilderMesh>(true))
-            pb.MakeUnique();
-        for (int i = red.childCount - 1; i >= 0; i--)
-            Undo.DestroyObjectImmediate(red.GetChild(i).gameObject);
-
-        // 2. Copy Blue Side as one piece (like Ctrl+D) so prefab links and references between
-        //    its objects (a payload's rail, say) carry over to the copies.
-        Selection.objects = new Object[] { blue.gameObject };
-        Unsupported.DuplicateGameObjectsUsingPasteboard();
-        GameObject copy = Selection.activeGameObject;
-        if (copy == null || copy == blue.gameObject)
+        // 1. Copy Blue Side as one piece (like Ctrl+D) so prefab links and references between
+        //    its objects (a payload's rail, say) carry over to the copies. Done before Red Side
+        //    is emptied, so a failed copy leaves Red Side as it was.
+        GameObject copy = GameObjectUtility.DuplicateGameObject(blue.gameObject);
+        if (copy == null || copy == blue.gameObject || copy.transform.childCount != blue.childCount)
         {
+            if (copy != null && copy != blue.gameObject)
+                Object.DestroyImmediate(copy);
             Selection.objects = selection;
-            Debug.LogError("Mirror sides: could not copy Blue Side.");
+            Debug.LogError("Mirror sides: could not copy Blue Side; nothing changed.");
             return;
         }
+
+        Undo.RegisterCreatedObjectUndo(copy, "Mirror sides");
+
+        // 2. Empty Red Side. Old copies may still share Blue Side's meshes, so they get their
+        //    own first; deleting them then can't take Blue Side's meshes with them.
+        foreach (ProBuilderMesh pb in red.GetComponentsInChildren<ProBuilderMesh>(true))
+            OwnMesh(pb);
+        for (int i = red.childCount - 1; i >= 0; i--)
+            Undo.DestroyObjectImmediate(red.GetChild(i).gameObject);
 
         // ProBuilder copies share the original's mesh, and deleting one destroys that mesh.
         // Each copy gets its own, so emptying Red Side next time leaves Blue Side alone.
         foreach (ProBuilderMesh pb in copy.GetComponentsInChildren<ProBuilderMesh>(true))
-            pb.MakeUnique();
+            OwnMesh(pb);
 
         // 3. Mirror each copied object to its place on the red side.
         Vector3 n = plane.up.normalized;
@@ -124,13 +127,29 @@ public static class Hd2MirrorSides
         foreach (ProBuilderMesh pb in root.GetComponentsInChildren<ProBuilderMesh>(true))
         {
             MeshFilter filter = pb.GetComponent<MeshFilter>();
-            if (filter != null && filter.sharedMesh != null)
+            if (filter != null && filter.sharedMesh != null && filter.sharedMesh.vertexCount > 0)
                 continue;
-            pb.MakeUnique();
+            OwnMesh(pb);
             count++;
         }
 
         return count;
+    }
+
+    // Gives the piece a mesh of its own, built from its shape data. (MakeUnique alone
+    // leaves the new mesh empty, so the piece goes invisible.)
+    static void OwnMesh(ProBuilderMesh pb)
+    {
+        pb.MakeUnique();
+        pb.ToMesh();
+        pb.Refresh();
+        MeshCollider collider = pb.GetComponent<MeshCollider>();
+        MeshFilter filter = pb.GetComponent<MeshFilter>();
+        if (collider != null && filter != null)
+        {
+            collider.sharedMesh = null;
+            collider.sharedMesh = filter.sharedMesh;
+        }
     }
 
     static Matrix4x4 Reflection(Vector3 n)
