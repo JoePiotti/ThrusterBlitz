@@ -403,7 +403,12 @@ public class Hd2NetPlayer : NetworkBehaviour
 
         if (Object.HasInputAuthority)
             return;
-        RPC_TakeHit(amount, (int)killerTeam, shooter);
+        // Where the shot came from and landed, for the victim's red line to their killer.
+        Hd2Health shown = GetComponent<Hd2Health>();
+        bool fresh = shown != null && Time.time - shown.KillLineTime <= 0.05f;
+        Vector3 from = fresh ? shown.LastShotOrigin : Vector3.zero;
+        Vector3 at = fresh ? shown.LastHitPoint : Vector3.zero;
+        RPC_TakeHit(amount, (int)killerTeam, shooter, from, at);
     }
 
     // Here only the local player's shots and, on the server, its bots' shots hit bodies.
@@ -1011,7 +1016,7 @@ public class Hd2NetPlayer : NetworkBehaviour
     }
 
     [Rpc(RpcSources.All, RpcTargets.InputAuthority)]
-    void RPC_TakeHit(float amount, int killerTeam, uint shooter)
+    void RPC_TakeHit(float amount, int killerTeam, uint shooter, Vector3 from, Vector3 at)
     {
         Hd2Locomotion player = UnityEngine.Object.FindFirstObjectByType<Hd2Locomotion>();
         if (player == null)
@@ -1020,6 +1025,11 @@ public class Hd2NetPlayer : NetworkBehaviour
         if (life == null || life.IsDead)
             return;
 
+        // Who fired (their body here) names the killer on the death screen.
+        Hd2NetPlayer killer = WithId(shooter);
+        life.LastAttacker = killer != null && killer != this ? killer.transform : null;
+        if (from != at)
+            life.MarkKillLine(from, at);
         life.ApplyHit(amount, false, true);
         if (life.IsDead)
             RPC_ReportKill(shooter, killerTeam);
