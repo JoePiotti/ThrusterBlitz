@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.ProBuilder;
 using UnityEngine.SceneManagement;
 
 /// <summary>
@@ -39,7 +40,14 @@ public static class Hd2MirrorSides
         Undo.SetCurrentGroupName("Mirror Blue Side To Red Side");
         Object[] selection = Selection.objects;
 
-        // 1. Empty Red Side.
+        // 0. A ProBuilder piece whose mesh is gone (an earlier copy shared and destroyed it)
+        //    is rebuilt from its own shape data.
+        int rebuilt = Rebuild(blue);
+
+        // 1. Empty Red Side. Old copies may still share Blue Side's meshes, so they get their
+        //    own first; deleting them then can't take Blue Side's meshes with them.
+        foreach (ProBuilderMesh pb in red.GetComponentsInChildren<ProBuilderMesh>(true))
+            pb.MakeUnique();
         for (int i = red.childCount - 1; i >= 0; i--)
             Undo.DestroyObjectImmediate(red.GetChild(i).gameObject);
 
@@ -54,6 +62,11 @@ public static class Hd2MirrorSides
             Debug.LogError("Mirror sides: could not copy Blue Side.");
             return;
         }
+
+        // ProBuilder copies share the original's mesh, and deleting one destroys that mesh.
+        // Each copy gets its own, so emptying Red Side next time leaves Blue Side alone.
+        foreach (ProBuilderMesh pb in copy.GetComponentsInChildren<ProBuilderMesh>(true))
+            pb.MakeUnique();
 
         // 3. Mirror each copied object to its place on the red side.
         Vector3 n = plane.up.normalized;
@@ -95,13 +108,29 @@ public static class Hd2MirrorSides
         Undo.CollapseUndoOperations(group);
         Selection.objects = selection;
         Debug.Log($"Mirror sides: {copies.Count} objects mirrored into Red Side; {renamed} renamed, {teams} team fields and {materials} material slots switched to red."
-            + (made.Count > 0 ? " New red materials made: " + string.Join(", ", made) + "." : ""));
+            + (made.Count > 0 ? " New red materials made: " + string.Join(", ", made) + "." : "")
+            + (rebuilt > 0 ? $" Rebuilt {rebuilt} missing Blue Side meshes." : ""));
     }
 
     [MenuItem(Menu, true)]
     static bool CanMirror()
     {
         return !Application.isPlaying && FindInScene("Blue Side") != null && FindInScene("Red Side") != null && FindInScene("MirrorPlane") != null;
+    }
+
+    static int Rebuild(Transform root)
+    {
+        int count = 0;
+        foreach (ProBuilderMesh pb in root.GetComponentsInChildren<ProBuilderMesh>(true))
+        {
+            MeshFilter filter = pb.GetComponent<MeshFilter>();
+            if (filter != null && filter.sharedMesh != null)
+                continue;
+            pb.MakeUnique();
+            count++;
+        }
+
+        return count;
     }
 
     static Matrix4x4 Reflection(Vector3 n)
