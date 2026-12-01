@@ -27,8 +27,9 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
     [Tooltip("Extra acceleration added for each second the rocket has been flying.")]
     public float accelerationGain = 30f;
     [Tooltip("Placeholder until a headset pass.")]
-    public float maxSpeed = 60f;
-    public float minTurnRadiusMeters = 6.67f;
+    // Trying 80 m/s and a 12 m min radius (was 60 m/s and 6.67 m).
+    public float maxSpeed = 80f;
+    public float minTurnRadiusMeters = 12f;
     public float turnRadiusMeters = 20f;
     public float maxFlightSeconds = 6f;
     [Tooltip("How long a fresh rocket takes to slide from the base into the tube, after the reload delay.")]
