@@ -471,7 +471,9 @@ public static class Hd2MatchStats
                 Streak = other.NetStreak,
                 Score = other.NetScore,
                 Team = other.team,
-                Dead = IsDown(other)
+                // Their own headset (or, for a bot, the server) says whether they stand; the
+                // stand-in health on this body is not their real health.
+                Dead = !other.ReportedAlive
             });
         }
 
