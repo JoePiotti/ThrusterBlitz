@@ -487,7 +487,6 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         spawned.playerId = player.PlayerId;
         spawned.body = body;
         bodies.Add(spawned);
-        Hd2Shootout.ReplaceEasiestBot();
         Debug.Log("Hd2 player joined " + player.PlayerId + " at " + position.x);
     }
 
@@ -563,11 +562,30 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         if (Time.unscaledTime < nextBotCheck || playerPrefab == null || !RoomSceneLoaded())
             return;
         nextBotCheck = Time.unscaledTime + 1f;
+
+        // Players take bots' places on their own team, and bots come back when players leave.
+        int red = 0;
+        int blue = 0;
+        var net = Hd2NetPlayer.All;
+        for (int i = 0; i < net.Count; i++)
+        {
+            if (net[i] == null || net[i].IsBot)
+                continue;
+            if (net[i].team == Hd2Team.Red)
+                red++;
+            else if (net[i].team == Hd2Team.Blue)
+                blue++;
+        }
+
+        if (Hd2Shootout.Present)
+            Hd2Shootout.BalanceOnline(red, blue);
+
+        // A bot out of the match loses its body, so it leaves every scoreboard too.
         for (int i = botBodies.Count - 1; i >= 0; i--)
         {
             NetworkObject body = botBodies[i];
-            Hd2NetPlayer net = body != null ? body.GetComponent<Hd2NetPlayer>() : null;
-            if (net != null && net.Bot != null)
+            Hd2NetPlayer shown = body != null ? body.GetComponent<Hd2NetPlayer>() : null;
+            if (shown != null && shown.Bot != null && shown.Bot.gameObject.activeInHierarchy)
                 continue;
             botBodies.RemoveAt(i);
             if (body != null)

@@ -13,6 +13,9 @@ public class Hd2Nameplate : MonoBehaviour
 
     Transform head;
     Hd2Health health;
+
+    /// <summary>Hides the name whatever the health says (a downed player online).</summary>
+    [System.NonSerialized] public bool hidden;
     System.Func<string> nameOf;
     System.Func<Hd2Team> teamOf;
     Hd2Text label;
@@ -70,7 +73,7 @@ public class Hd2Nameplate : MonoBehaviour
         Vector3 top = (head != null ? head.position : transform.position + Vector3.up * 1.7f) + Vector3.up * AboveHead;
         bool alive = health == null || !health.IsDead;
         float distance = cam != null ? Vector3.Distance(cam.transform.position, top) : float.MaxValue;
-        bool show = cam != null && alive && distance < ShowDistance;
+        bool show = cam != null && alive && !hidden && distance < ShowDistance;
         if (show && Time.time >= nextSightCheck)
         {
             nextSightCheck = Time.time + SightCheckSeconds;

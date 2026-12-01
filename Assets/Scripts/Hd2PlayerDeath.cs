@@ -694,7 +694,8 @@ public class Hd2PlayerDeath : MonoBehaviour
         ragdoll = null;
     }
 
-    static void ActivateRagdoll(GameObject corpse, Vector3 blastOrigin, bool blast)
+    /// <summary>Turns a copied robot body into a falling ragdoll (also used for remote bodies online).</summary>
+    public static void ActivateRagdoll(GameObject corpse, Vector3 blastOrigin, bool blast)
     {
         var bodies = new List<Rigidbody>();
         var transforms = corpse.GetComponentsInChildren<Transform>();

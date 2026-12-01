@@ -388,6 +388,42 @@ public class Hd2Shootout : MonoBehaviour
         return bot;
     }
 
+    /// <summary>
+    /// Online, on the server: each team is RosterSize fighters, players first. A team with
+    /// too many bots loses its easiest one; one short of bots gets a pulled bot back. One
+    /// bot per team per call (Hd2Session calls this once a second).
+    /// </summary>
+    public static void BalanceOnline(int redPlayers, int bluePlayers)
+    {
+        BalanceSide(Hd2Team.Red, Mathf.Max(0, RosterSize - redPlayers));
+        BalanceSide(Hd2Team.Blue, Mathf.Max(0, RosterSize - bluePlayers));
+    }
+
+    static void BalanceSide(Hd2Team side, int wanted)
+    {
+        var bots = FindObjectsByType<Hd2EnemyBot>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        int active = 0;
+        Hd2EnemyBot spare = null;
+        for (int i = 0; i < bots.Length; i++)
+        {
+            Hd2EnemyBot bot = bots[i];
+            if (bot == null || bot.team != side || bot.gameObject.scene.buildIndex < 0)
+                continue;
+            if (bot.gameObject.activeInHierarchy)
+                active++;
+            else if (spare == null)
+                spare = bot;
+        }
+
+        if (active > wanted)
+            ReplaceEasiestOnTeam(side);
+        else if (active < wanted && spare != null)
+        {
+            spare.gameObject.SetActive(true);
+            spare.ReturnToBase();
+        }
+    }
+
     static void ReplaceEasiestOnTeam(Hd2Team side)
     {
         if (side != Hd2Team.Red && side != Hd2Team.Blue)

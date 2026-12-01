@@ -525,13 +525,15 @@ public class Hd2NetPlayer : NetworkBehaviour
         Transform right = owner.rightHand;
         Vector3 feet = view.position;
         feet.y -= 1.6f;
+        HoldPose(left, feet, out Vector3 leftAt, out Quaternion leftTurn);
+        HoldPose(right, feet, out Vector3 rightAt, out Quaternion rightTurn);
         RPC_SubmitPose(
             feet,
             view.eulerAngles.y,
-            left != null ? left.position : feet,
-            left != null ? left.rotation : Quaternion.identity,
-            right != null ? right.position : feet,
-            right != null ? right.rotation : Quaternion.identity,
+            leftAt,
+            leftTurn,
+            rightAt,
+            rightTurn,
             GunId(left),
             GunId(right),
             LocalAlive(),
@@ -574,6 +576,15 @@ public class Hd2NetPlayer : NetworkBehaviour
     {
         shownAlive = alive;
         Transform body = transform.Find("Body");
+        var plate = GetComponent<Hd2Nameplate>();
+        if (plate != null)
+            plate.hidden = !alive;
+        if (corpse != null)
+            Destroy(corpse);
+        corpse = null;
+        // A copy of the body falls where they died, as their own headset shows.
+        if (!alive && body != null && body.gameObject.activeSelf && !Hd2Session.Hosting)
+            corpse = DropCorpse(body);
         if (body != null)
             body.gameObject.SetActive(alive);
         if (gunL != null)
@@ -583,6 +594,33 @@ public class Hd2NetPlayer : NetworkBehaviour
         var solid = GetComponent<CapsuleCollider>();
         if (solid != null)
             solid.enabled = alive;
+    }
+
+    // Where the held gun is, else the hand. Guns sit at an offset inside the hand, and
+    // every headset places its copy of the gun (the same grip prefab) exactly there.
+    static void HoldPose(Transform hand, Vector3 fallback, out Vector3 position, out Quaternion rotation)
+    {
+        Transform held = HeldGun(hand);
+        Transform at = held != null ? held : hand;
+        position = at != null ? at.position : fallback;
+        rotation = at != null ? at.rotation : Quaternion.identity;
+    }
+
+    // The hand's child that is the held gun (the grip prefab copy the pickup or bot made).
+    static Transform HeldGun(Transform hand)
+    {
+        if (hand == null)
+            return null;
+        for (int i = 0; i < hand.childCount; i++)
+        {
+            Transform child = hand.GetChild(i);
+            if (!child.gameObject.activeSelf)
+                continue;
+            if (child.GetComponentInChildren<IHd2NetGun>(false) != null || child.GetComponentInChildren<Hd2DropShield>(false) != null)
+                return child;
+        }
+
+        return null;
     }
 
     static int GunId(Transform hand)
@@ -636,13 +674,15 @@ public class Hd2NetPlayer : NetworkBehaviour
         Transform right = bot.RightHand;
         Vector3 feet = root.position;
         transform.SetPositionAndRotation(feet, Quaternion.Euler(0f, root.eulerAngles.y, 0f));
+        HoldPose(left, feet, out Vector3 leftAt, out Quaternion leftTurn);
+        HoldPose(right, feet, out Vector3 rightAt, out Quaternion rightTurn);
         RPC_BotPose(
             feet,
             root.eulerAngles.y,
-            left != null ? left.position : feet,
-            left != null ? left.rotation : Quaternion.identity,
-            right != null ? right.position : feet,
-            right != null ? right.rotation : Quaternion.identity,
+            leftAt,
+            leftTurn,
+            rightAt,
+            rightTurn,
             GunId(left),
             GunId(right),
             alive,
@@ -1035,6 +1075,37 @@ public class Hd2NetPlayer : NetworkBehaviour
         Tint(robot.transform, Hd2Locomotion.ArmorOf(team));
         Hd2PracticeBot.FitHitboxes(robot.transform);
         CacheLimbs(robot.transform);
+    }
+
+    GameObject corpse;
+    const float CorpseSeconds = 8f;
+
+    static GameObject DropCorpse(Transform body)
+    {
+        GameObject copy = Instantiate(body.gameObject);
+        copy.name = "RemoteRagdoll";
+        copy.transform.SetPositionAndRotation(body.position, body.rotation);
+        copy.transform.localScale = body.lossyScale;
+        MonoBehaviour[] parts = copy.GetComponentsInChildren<MonoBehaviour>(true);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i] != null)
+                Destroy(parts[i]);
+        }
+
+        var animators = copy.GetComponentsInChildren<Animator>(true);
+        for (int i = 0; i < animators.Length; i++)
+            animators[i].enabled = false;
+        var skins = copy.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        for (int i = 0; i < skins.Length; i++)
+            skins[i].updateWhenOffscreen = true;
+        var colliders = copy.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+            colliders[i].enabled = true;
+
+        Hd2PlayerDeath.ActivateRagdoll(copy, Vector3.zero, false);
+        Destroy(copy, CorpseSeconds);
+        return copy;
     }
 
     static void Stand(Transform robot)
