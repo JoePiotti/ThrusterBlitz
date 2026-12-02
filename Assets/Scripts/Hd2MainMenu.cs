@@ -312,7 +312,12 @@ public class Hd2MainMenu : MonoBehaviour
             cam = cameraObject.AddComponent<Camera>();
         }
 
-        cam.clearFlags = CameraClearFlags.Skybox;
+        // Title.unity saves the camera covered so nothing shows before the startup logo; the
+        // logo reveals the world when it is done. With no logo coming, reveal it now.
+        if (Hd2CompanyLogo.Pending)
+            Hd2CompanyLogo.Cover(cam);
+        else
+            Hd2CompanyLogo.Reveal(cam);
         cam.nearClipPlane = 0.05f;
         cam.farClipPlane = 500f;
         if (cam.GetComponent<AudioListener>() == null)

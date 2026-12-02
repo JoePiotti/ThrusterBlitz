@@ -8,6 +8,9 @@ using UnityEngine.SceneManagement;
 /// somewhere new. Fades in, holds, then logo and backdrop fade out to the title screen. The
 /// title menu ignores input while it shows.
 /// Logo: Resources/Splash/PolygonAlleyLogo.png, material Resources/Splash/SplashLogo.
+/// The Title camera is saved covered (solid backdrop colour, culling nothing), so the world never
+/// shows before the logo, even for a frame. The logo draws on SplashLayer; the world is revealed
+/// when the backdrop starts fading out. Hd2MainMenu reveals it when no logo is pending.
 /// </summary>
 public class Hd2CompanyLogo : MonoBehaviour
 {
@@ -19,11 +22,37 @@ public class Hd2CompanyLogo : MonoBehaviour
     // Catch-up rate toward where the player looks: ~86% after 1 s, ~98% after 2 s.
     const float FollowRate = 2f;
     static readonly Color Backdrop = new Color(20f / 255f, 18f / 255f, 28f / 255f, 1f);
+    /// <summary>Unnamed layer used only by the logo and its backdrop while the world is hidden.</summary>
+    public const int SplashLayer = 31;
 
     static bool shown;
 
     /// <summary>True while the startup logo is on screen.</summary>
     public static bool Showing { get; private set; }
+
+    /// <summary>True from startup until the logo is done (or skipped): keep the world hidden.</summary>
+    public static bool Pending => !shown || Showing;
+
+    /// <summary>Draw only the logo layer on the backdrop colour.</summary>
+    public static void Cover(Camera camera)
+    {
+        if (camera == null)
+            return;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Backdrop;
+        camera.cullingMask = 1 << SplashLayer;
+    }
+
+    /// <summary>Draw the world and the skybox again.</summary>
+    public static void Reveal(Camera camera)
+    {
+        if (camera == null)
+            return;
+        camera.clearFlags = CameraClearFlags.Skybox;
+        camera.cullingMask = ~0;
+    }
+
+    bool revealed;
 
     Transform head;
     Transform logo;
@@ -51,7 +80,10 @@ public class Hd2CompanyLogo : MonoBehaviour
             return;
         Material source = Resources.Load<Material>("Splash/SplashLogo");
         if (source == null)
+        {
+            Reveal(Camera.main);
             return;
+        }
 
         var root = new GameObject("CompanyLogo");
         root.AddComponent<Hd2CompanyLogo>().Build(source);
@@ -71,6 +103,7 @@ public class Hd2CompanyLogo : MonoBehaviour
         logoMaterial.color = new Color(1f, 1f, 1f, 0f);
         logoMaterial.renderQueue = 4001;
         logo = Shape(PrimitiveType.Quad, "Logo", logoMaterial, Vector3.one * Size);
+        Cover(Camera.main);
     }
 
     Transform Shape(PrimitiveType type, string label, Material material, Vector3 scale)
@@ -86,6 +119,7 @@ public class Hd2CompanyLogo : MonoBehaviour
         renderer.receiveShadows = false;
         shape.transform.SetParent(transform, false);
         shape.transform.localScale = scale;
+        shape.layer = SplashLayer;
         return shape.transform;
     }
 
@@ -122,6 +156,12 @@ public class Hd2CompanyLogo : MonoBehaviour
         Color back = Backdrop;
         back.a = Mathf.SmoothStep(0f, 1f, backAlpha);
         backdropMaterial.color = back;
+        // The backdrop still covers everything at full strength here, then fades over the world.
+        if (!revealed && t >= outStart)
+        {
+            revealed = true;
+            Reveal(head.GetComponent<Camera>());
+        }
 
         if (t >= outStart + FadeOut)
             Destroy(gameObject);
@@ -130,6 +170,8 @@ public class Hd2CompanyLogo : MonoBehaviour
     void OnDestroy()
     {
         Showing = false;
+        if (!revealed)
+            Reveal(head != null ? head.GetComponent<Camera>() : Camera.main);
         if (logoMaterial != null)
             Destroy(logoMaterial);
         if (backdropMaterial != null)
