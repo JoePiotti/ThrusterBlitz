@@ -28,7 +28,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d236b7d11115f2143951f1e14045df39, type: 3}
   m_Name: Android Settings
   m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRGeneralSettings
-  m_LoaderManagerInstance: {fileID: 7872591190423553379}
+  m_Manager: {fileID: 7872591190423553379}
   m_InitManagerOnStart: 1
 --- !u!114 &-2659241071401144369
 MonoBehaviour:
@@ -59,7 +59,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d236b7d11115f2143951f1e14045df39, type: 3}
   m_Name: Metro Settings
   m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRGeneralSettings
-  m_LoaderManagerInstance: {fileID: 2360604934161571943}
+  m_Manager: {fileID: 2360604934161571943}
   m_InitManagerOnStart: 1
 --- !u!114 &11400000
 MonoBehaviour:
@@ -73,12 +73,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d2dc886499c26824283350fa532d087d, type: 3}
   m_Name: XRGeneralSettingsPerBuildTarget
   m_EditorClassIdentifier: Unity.XR.Management.Editor::UnityEditor.XR.Management.XRGeneralSettingsPerBuildTarget
-  Keys: 07000000010000000e0000000d000000
-  Values:
-  - {fileID: -2931718838729133807}
-  - {fileID: 9122527157805906305}
-  - {fileID: -585587976892986345}
-  - {fileID: 2110851033899494974}
+  Keys: 
+  Values: []
+  m_SettingsPerBuildTarget:
+  - buildTarget: 7
+    settings: {fileID: -2931718838729133807}
+  - buildTarget: 1
+    settings: {fileID: 9122527157805906305}
+  - buildTarget: 14
+    settings: {fileID: -585587976892986345}
+  - buildTarget: 13
+    settings: {fileID: 2110851033899494974}
 --- !u!114 &2110851033899494974
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -91,7 +96,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d236b7d11115f2143951f1e14045df39, type: 3}
   m_Name: WebGL Settings
   m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRGeneralSettings
-  m_LoaderManagerInstance: {fileID: -5100174780626931679}
+  m_Manager: {fileID: -5100174780626931679}
   m_InitManagerOnStart: 1
 --- !u!114 &2360604934161571943
 MonoBehaviour:
@@ -139,5 +144,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d236b7d11115f2143951f1e14045df39, type: 3}
   m_Name: Standalone Settings
   m_EditorClassIdentifier: Unity.XR.Management::UnityEngine.XR.Management.XRGeneralSettings
-  m_LoaderManagerInstance: {fileID: -2659241071401144369}
+  m_Manager: {fileID: -2659241071401144369}
   m_InitManagerOnStart: 1

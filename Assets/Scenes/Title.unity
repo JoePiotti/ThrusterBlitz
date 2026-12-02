@@ -3615,8 +3615,8 @@ Transform:
   m_GameObject: {fileID: 2032077536}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.0337, y: 1.8993, z: 1.72}
-  m_LocalScale: {x: 1.3666784, y: 1.2754059, z: 1}
+  m_LocalPosition: {x: 0.03369999, y: 1.7743, z: 1.47}
+  m_LocalScale: {x: 1.1352106, y: 1.0852429, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2058989860}
@@ -3957,7 +3957,7 @@ RectTransform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2111899319}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 1.685}
+  m_LocalPosition: {x: 0, y: 0, z: 1.435}
   m_LocalScale: {x: 0.0013, y: 0.0013, z: 0.0013}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -3965,8 +3965,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.0336, y: 1.9079}
-  m_SizeDelta: {x: 2222.0796, y: 1248.6426}
+  m_AnchoredPosition: {x: 0.033599973, y: 1.7829}
+  m_SizeDelta: {x: 1837.4644, y: 1056.335}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2111899321
 MonoBehaviour:

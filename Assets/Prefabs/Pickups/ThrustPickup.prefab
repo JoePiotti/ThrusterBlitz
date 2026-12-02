@@ -25,7 +25,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 388241878664548856}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.21629345, y: -0.72491324, z: -0.26158002, w: 0.59941125}
+  m_LocalRotation: {x: -0.08452698, y: -0.035926595, z: -0.003049671, w: 0.99576867}
   m_LocalPosition: {x: 0, y: 1.3, z: 0}
   m_LocalScale: {x: 0.7, y: 0.7, z: 0.7}
   m_ConstrainProportionsScale: 0
@@ -189,7 +189,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Hd2ThrustPickup
   icon: {fileID: 2800000, guid: e7a41c8b2d9f4e6a8b0c5d17f3a29460, type: 3}
-  cooldown: 5
+  cooldown: 10
   upgradedMax: 5
 --- !u!1 &2569749559216695440
 GameObject:
@@ -309,7 +309,7 @@ Transform:
   m_GameObject: {fileID: 5845426539025227468}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.05, z: 0}
+  m_LocalPosition: {x: 0, y: 1.278, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -327,7 +327,7 @@ Light:
   m_Type: 2
   m_Color: {r: 0.25, g: 0.7, b: 1, a: 1}
   m_Intensity: 40
-  m_Range: 4.5
+  m_Range: 2
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -435,7 +435,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6578858090029370085}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.21558692, y: -0.7251839, z: -0.26068506, w: 0.59972817}
+  m_LocalRotation: {x: -0.08423565, y: -0.036494073, z: -0.0030871525, w: 0.9957726}
   m_LocalPosition: {x: -0.0425, y: -0.023, z: -0.0059}
   m_LocalScale: {x: 0.48, y: 0.48, z: 0.48}
   m_ConstrainProportionsScale: 0

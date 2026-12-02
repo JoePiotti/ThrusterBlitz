@@ -66,3 +66,10 @@ user.keystore
 auth.json
 credentials.json
 secrets.json
+
+# Kept local, not in the repo: texture library (25 GB), scratch, Unity recovery and Burst debug info
+/TextureLibrary/
+/.utmp/
+/Assets/_Recovery/
+/Assets/_Recovery.meta
+*_BurstDebugInformation_DoNotShip/
