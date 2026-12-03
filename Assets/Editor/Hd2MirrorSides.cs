@@ -17,6 +17,10 @@ using UnityEngine.SceneManagement;
 /// Blue becomes Red: names ("blue shield" becomes "red shield", which is how shields pick
 /// their team), Hd2Team fields (spawn points, spawn fields), and materials with "Blue" in the
 /// name (swapped for the "Red" one; one is made by swapping red and blue if it doesn't exist).
+///
+/// Colors set by hand on Red Side are kept: before Red Side is emptied, every Color field on its
+/// components (a rail's color, a light's color) is remembered by object path, and put back on the
+/// object with the same path after mirroring. New objects keep the colors copied from Blue Side.
 /// </summary>
 public static class Hd2MirrorSides
 {
@@ -58,6 +62,9 @@ public static class Hd2MirrorSides
         }
 
         Undo.RegisterCreatedObjectUndo(copy, "Mirror sides");
+
+        // Remember Red Side's own colors before it is emptied (see KeepColors).
+        Dictionary<string, Color> keptColors = KeepColors(red);
 
         // 2. Empty Red Side. Old copies may still share Blue Side's meshes, so they get their
         //    own first; deleting them then can't take Blue Side's meshes with them.
@@ -107,12 +114,16 @@ public static class Hd2MirrorSides
             }
         }
 
+        // 5. Put back colors set by hand on Red Side.
+        int restored = RestoreColors(red, keptColors);
+
         EditorSceneManager.MarkSceneDirty(red.gameObject.scene);
         Undo.CollapseUndoOperations(group);
         Selection.objects = selection;
         Debug.Log($"Mirror sides: {copies.Count} objects mirrored into Red Side; {renamed} renamed, {teams} team fields and {materials} material slots switched to red."
             + (made.Count > 0 ? " New red materials made: " + string.Join(", ", made) + "." : "")
-            + (rebuilt > 0 ? $" Rebuilt {rebuilt} missing Blue Side meshes." : ""));
+            + (rebuilt > 0 ? $" Rebuilt {rebuilt} missing Blue Side meshes." : "")
+            + (restored > 0 ? $" Kept {restored} Red Side colors." : ""));
     }
 
     [MenuItem(Menu, true)]
@@ -150,6 +161,84 @@ public static class Hd2MirrorSides
             collider.sharedMesh = null;
             collider.sharedMesh = filter.sharedMesh;
         }
+    }
+
+    // Key for a Color field: object path under the side, component type and its index among
+    // components of that type on the object, then the field's path.
+    static string ColorKey(Transform side, Transform t, Component component, int index, string field)
+    {
+        string path = "";
+        for (Transform n = t; n != null && n != side; n = n.parent)
+            path = n.name + "/" + path;
+        return path + "|" + component.GetType().FullName + "#" + index + "|" + field;
+    }
+
+    static IEnumerable<(Component component, int index)> ColorComponents(GameObject go)
+    {
+        var seen = new Dictionary<System.Type, int>();
+        foreach (Component component in go.GetComponents<Component>())
+        {
+            if (component == null || component is Transform)
+                continue;
+            System.Type type = component.GetType();
+            seen.TryGetValue(type, out int index);
+            seen[type] = index + 1;
+            yield return (component, index);
+        }
+    }
+
+    static Dictionary<string, Color> KeepColors(Transform side)
+    {
+        var kept = new Dictionary<string, Color>();
+        foreach (Transform t in side.GetComponentsInChildren<Transform>(true))
+        {
+            if (t == side)
+                continue;
+            foreach ((Component component, int index) in ColorComponents(t.gameObject))
+            {
+                SerializedProperty p = new SerializedObject(component).GetIterator();
+                while (p.Next(true))
+                {
+                    if (p.propertyType == SerializedPropertyType.Color)
+                        kept[ColorKey(side, t, component, index, p.propertyPath)] = p.colorValue;
+                }
+            }
+        }
+
+        return kept;
+    }
+
+    static int RestoreColors(Transform side, Dictionary<string, Color> kept)
+    {
+        if (kept.Count == 0)
+            return 0;
+        int restored = 0;
+        foreach (Transform t in side.GetComponentsInChildren<Transform>(true))
+        {
+            if (t == side)
+                continue;
+            foreach ((Component component, int index) in ColorComponents(t.gameObject))
+            {
+                var so = new SerializedObject(component);
+                SerializedProperty p = so.GetIterator();
+                bool changed = false;
+                while (p.Next(true))
+                {
+                    if (p.propertyType != SerializedPropertyType.Color)
+                        continue;
+                    if (!kept.TryGetValue(ColorKey(side, t, component, index, p.propertyPath), out Color color) || p.colorValue == color)
+                        continue;
+                    p.colorValue = color;
+                    changed = true;
+                    restored++;
+                }
+
+                if (changed)
+                    so.ApplyModifiedProperties();
+            }
+        }
+
+        return restored;
     }
 
     static Matrix4x4 Reflection(Vector3 n)
