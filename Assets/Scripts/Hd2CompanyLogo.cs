@@ -43,12 +43,21 @@ public class Hd2CompanyLogo : MonoBehaviour
         camera.cullingMask = 1 << SplashLayer;
     }
 
-    /// <summary>Draw the world and the skybox again.</summary>
+    /// <summary>
+    /// Draw the world again, over the skybox, or over the real room on the headset (passthrough
+    /// needs a clear to transparent black; the skybox would hide the room).
+    /// </summary>
     public static void Reveal(Camera camera)
     {
         if (camera == null)
             return;
-        camera.clearFlags = CameraClearFlags.Skybox;
+        if (Hd2Passthrough.Active)
+        {
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0f, 0f, 0f, 0f);
+        }
+        else
+            camera.clearFlags = CameraClearFlags.Skybox;
         camera.cullingMask = ~0;
     }
 
