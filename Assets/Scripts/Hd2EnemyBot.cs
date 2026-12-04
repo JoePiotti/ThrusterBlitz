@@ -945,7 +945,7 @@ public class Hd2EnemyBot : MonoBehaviour
         {
             if (domination)
                 TrackEnemies();
-            else if (payloadRole == Hd2PayloadRole.None && mode == Mode.Wander && SeesEnemy(out Transform seen))
+            else if (payloadRole == Hd2PayloadRole.None && !Hd2PayloadRace.Present && mode == Mode.Wander && SeesEnemy(out Transform seen))
                 Engage(seen);
         }
 
@@ -961,11 +961,13 @@ public class Hd2EnemyBot : MonoBehaviour
 
         bool finishingRail = grinding || (traveling && travelRail != null);
         bool waitingToAttack = mode == Mode.Combat && Time.time < attackAt;
-        if (!Hd2Shootout.Present && payloadRole == Hd2PayloadRole.None && Time.time >= modeUntil && !finishingRail && !waitingToAttack && (!domination || mode == Mode.Combat))
+        if (!Hd2Shootout.Present && !Hd2PayloadRace.Present && payloadRole == Hd2PayloadRole.None && Time.time >= modeUntil && !finishingRail && !waitingToAttack && (!domination || mode == Mode.Combat))
             PickSubmode();
 
         if (retreating)
             TickRetreat();
+        else if (Hd2PayloadRace.Present)
+            TickRace();
         else if (payloadRole != Hd2PayloadRole.None)
             TickPayload();
         else if (Hd2Shootout.Present)
@@ -1168,6 +1170,139 @@ public class Hd2EnemyBot : MonoBehaviour
             TryBlitz(BlitzLanding(moveDir, false), null, 1f);
     }
 
+    // ---- Payload Race (Hd2PayloadRace) ----
+    // Simple plan, checked every frame:
+    //  - On our own cart: stay on it no matter what and fight from the deck.
+    //  - Not on it and 0 or 1 teammates are on it: go to our cart and get on, fighting whoever
+    //    is in the way.
+    //  - Not on it and 2 or more teammates are on it: go to the enemy cart, shoot its riders
+    //    first, and get on it (an enemy on a cart stops it).
+    Hd2Payload raceCart;
+
+    void TickRace()
+    {
+        payloadGoalOnCart = true;
+        Hd2Payload mine = Hd2Payload.ForTeam(team);
+        Hd2Payload theirs = Hd2Payload.ForTeam(team == Hd2Team.Red ? Hd2Team.Blue : Hd2Team.Red);
+        if (mine == null)
+        {
+            TickWander();
+            return;
+        }
+
+        bool onMine = mine.FeetOnDeck(transform.position);
+        int teammatesOnMine = mine.RidersOf(team) - (onMine ? 1 : 0);
+        Hd2Payload cart = onMine || teammatesOnMine <= 1 || theirs == null ? mine : theirs;
+        if (cart != raceCart)
+        {
+            raceCart = cart;
+            payloadRailRide = false;
+            payloadClosestGap = float.MaxValue;
+            payloadProgressAt = Time.time;
+        }
+
+        Vector3 goal = cart.StandOnDeck(spawnSlot);
+        bool onDeck = cart.FeetOnDeck(transform.position);
+        float gap = Horizontal(goal);
+        bool riding = false;
+        if (onDeck)
+        {
+            // On the cart we want: stay put and fight from here.
+            payloadRailRide = false;
+            if (grinding)
+                DismountRail();
+            moveDir = Vector3.zero;
+        }
+        else
+        {
+            bool holdRail = grinding && grindRail == cart.rail && grindSign >= 0f && StillBehindCart(cart);
+            if (!holdRail && gap <= 3.5f)
+            {
+                payloadRailRide = false;
+                if (grinding)
+                    DismountRail();
+            }
+            else if (cart.rail != null && (payloadRailRide || PathBlocked(goal) || PayloadStalled(gap)))
+            {
+                // Grind up the cart's rail from behind: catching the tail steps onto the deck.
+                payloadRailRide = true;
+                riding = GuideToRail(cart.rail, goal);
+            }
+
+            if (!riding)
+            {
+                moveDir = gap < 0.4f ? Vector3.zero : Flat(goal - transform.position);
+                moveDir = ClearOfWater(moveDir);
+                if (WallAhead(1.6f, out Vector3 away) && moveDir.sqrMagnitude > 0.0001f)
+                    moveDir = Vector3.Slerp(moveDir, away, 0.5f).normalized;
+                if (!traveling && !grinding && gap > 7f && gap < 30f && meter != null && meter.Charges >= 1f)
+                    TryBlitz(goal, null, 1f);
+            }
+            else if (!grinding)
+            {
+                moveDir = ClearOfWater(moveDir);
+                if (WallAhead(1.6f, out Vector3 away) && moveDir.sqrMagnitude > 0.0001f)
+                    moveDir = Vector3.Slerp(moveDir, away, 0.5f).normalized;
+            }
+        }
+
+        // Enemies on the cart we are going to (or standing on) come first: on ours they stop
+        // it, on theirs they are the riders we came to kill. Otherwise whoever is in the way.
+        Transform foe = RiderFoe(cart);
+        if (foe == null)
+            foe = PayloadFoe();
+        if (foe != null)
+        {
+            ArmNotice(FighterBody(foe));
+            Vector3 to = Flat(foe.position - transform.position);
+            if (to.sqrMagnitude > 0.0001f)
+                Face(to);
+            AimAt(CombatAimPoint(foe), true);
+            Shoot(true);
+        }
+        else
+        {
+            noticed = null;
+            ReleaseGuns();
+            if (moveDir.sqrMagnitude > 0.0001f)
+                Face(moveDir);
+            if (grinding && grindRail != null)
+            {
+                Vector3 ahead = grindRail.PointAlong(Mathf.Clamp(grindDistance + grindSign * 2f, 0f, grindRail.length));
+                Face(Flat(ahead - transform.position));
+            }
+            AimAt(transform.position + Vector3.up * 1.2f + transform.forward * 8f, false);
+        }
+    }
+
+    // The nearest living enemy standing on the cart that this bot can see (any direction).
+    Transform RiderFoe(Hd2Payload cart)
+    {
+        if (cart == null || eye == null)
+            return null;
+        Transform best = null;
+        float bestDistance = 60f;
+        for (int i = 0; i < cart.RiderCount; i++)
+        {
+            Transform rider = cart.RiderAt(i);
+            if (rider == null || rider == transform || Friendly(rider))
+                continue;
+            var life = rider.GetComponent<Hd2Health>();
+            if (life != null && life.IsDead)
+                continue;
+            Vector3 to = rider.position + Vector3.up * 1.1f - eye.position;
+            float distance = to.magnitude;
+            if (distance > bestDistance || distance < 0.4f)
+                continue;
+            if (Blocked(eye.position, to / distance, distance, rider))
+                continue;
+            best = rider;
+            bestDistance = distance;
+        }
+
+        return best;
+    }
+
     void TickPayload()
     {
         Hd2Payload cart = FindFirstObjectByType<Hd2Payload>();
@@ -1269,8 +1404,8 @@ public class Hd2EnemyBot : MonoBehaviour
         {
             float nextAlong = Mathf.Clamp(along + grindSign * 4f, 0f, rail.length);
             Vector3 nextPoint = rail.PointAlong(nextAlong);
-            Hd2Payload cart = Hd2Payload.Current;
-            bool intoCart = cart != null && cart.rail == rail && grindSign >= 0f && StillBehindCart(cart);
+            Hd2Payload cart = Hd2Payload.OnRail(rail);
+            bool intoCart = cart != null && grindSign >= 0f && StillBehindCart(cart);
             if (!intoCart && Hd2Payload.BlocksRoute(transform.position, nextPoint))
             {
                 payloadRailRide = false;
@@ -1757,6 +1892,16 @@ public class Hd2EnemyBot : MonoBehaviour
         EnterWander();
     }
 
+    /// <summary>Payload Race: the team's spawn moved up. Respawn at this point from now on.</summary>
+    public void MoveHome(Transform spawn)
+    {
+        if (spawn == null)
+            return;
+        homeSpawn = spawn;
+        if (health != null)
+            health.PinSpawn(spawn.position, spawn.rotation);
+    }
+
     public void PullFromMatch()
     {
         ReleaseGuns();
@@ -1768,7 +1913,7 @@ public class Hd2EnemyBot : MonoBehaviour
     {
         if (team == Hd2Team.None)
             return;
-        if (!domination && payloadRole == Hd2PayloadRole.None && !Hd2Shootout.Present)
+        if (!domination && payloadRole == Hd2PayloadRole.None && !Hd2Shootout.Present && !Hd2PayloadRace.Present)
             return;
 
         var points = FindObjectsByType<Hd2SpawnPoint>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
@@ -3188,7 +3333,7 @@ public class Hd2EnemyBot : MonoBehaviour
         Hd2VisionCone.CopyFighters(seen);
         float best = range;
         float minDot = Mathf.Cos(halfAngle * Mathf.Deg2Rad);
-        bool skipFriends = domination || payloadRole != Hd2PayloadRole.None;
+        bool skipFriends = domination || payloadRole != Hd2PayloadRole.None || Hd2PayloadRace.Present;
         for (int i = 0; i < seen.Count; i++)
         {
             Transform other = seen[i];
@@ -3842,8 +3987,8 @@ public class Hd2EnemyBot : MonoBehaviour
         if (!grinding || grindRail == null)
             return;
 
-        Hd2Payload cart = Hd2Payload.Current;
-        if (cart != null && cart.rail == grindRail && grindSign >= 0f && CatchCart(cart))
+        Hd2Payload cart = Hd2Payload.OnRail(grindRail);
+        if (cart != null && grindSign >= 0f && CatchCart(cart))
             return;
 
         grindDistance += grindSign * MoveAt(GrindSpeed) * Time.deltaTime;
@@ -3926,7 +4071,7 @@ public class Hd2EnemyBot : MonoBehaviour
         float speed = WalkSpeed;
         if (Hd2Shootout.Present && mode == Mode.Combat)
             speed = ObjectiveSpeed;
-        else if ((domination || payloadRole != Hd2PayloadRole.None) && mode == Mode.Wander)
+        else if ((domination || payloadRole != Hd2PayloadRole.None || Hd2PayloadRace.Present) && mode == Mode.Wander)
             speed = retreating ? SidestepSpeed : ObjectiveSpeed;
         else if (mode == Mode.Combat && combat == CombatKind.Sprint)
             speed = SidestepSpeed;

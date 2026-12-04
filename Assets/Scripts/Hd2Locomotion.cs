@@ -520,7 +520,7 @@ public class Hd2Locomotion : MonoBehaviour
         if (FindFirstObjectByType<Hd2Deathmatch>() != null)
             return;
 
-        if (!Hd2Shootout.Present)
+        if (!Hd2Shootout.Present && !Hd2PayloadRace.Present)
         {
             team = Hd2Team.Blue;
             teamColor = BlueArmor;

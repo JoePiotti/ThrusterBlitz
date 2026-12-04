@@ -2,7 +2,9 @@ using UnityEngine;
 
 /// <summary>
 /// Rides a grind rail on its front and back feet. Moves forward only while living
-/// blue players stand on the deck. One living red player stops it. Riders are
+/// players of its team stand on the deck (1 rider 0.5 m/s, 2 riders 10% faster, 3 or more
+/// 20% faster). One living enemy on the deck stops it. A map can have several carts, one
+/// per team (Payload Race). Riders are
 /// carried with the cart, including its turns. A grinder who catches the tail
 /// steps onto the rear deck. A thin volume in front of the glass runs down anyone
 /// who crosses it. Touching the glass itself does not.
@@ -13,6 +15,8 @@ public class Hd2Payload : MonoBehaviour
     const float BaseSpeed = 0.5f;
     const int MaxRiders = 16;
 
+    [Tooltip("The team that pushes this cart. The other team stops it by standing on it.")]
+    public Hd2Team team = Hd2Team.Blue;
     public Hd2GrindRail rail;
     public Transform frontFoot;
     public Transform backFoot;
@@ -27,8 +31,7 @@ public class Hd2Payload : MonoBehaviour
     Quaternion lastRotation;
     bool hasLast;
 
-    readonly Collider[] overlap = new Collider[32];
-    readonly Collider[] footHits = new Collider[8];
+    readonly Collider[] footHits = new Collider[32];
     readonly Component[] seen = new Component[MaxRiders];
     readonly Transform[] riders = new Transform[MaxRiders];
     int riderCount;
@@ -45,8 +48,60 @@ public class Hd2Payload : MonoBehaviour
     float noseTop;
     bool noseReady;
     static Hd2Payload current;
+    static readonly System.Collections.Generic.List<Hd2Payload> all = new System.Collections.Generic.List<Hd2Payload>();
+    int teamRiders;
+    int enemyRiders;
 
     public static Hd2Payload Current => current;
+
+    /// <summary>Every enabled cart.</summary>
+    public static System.Collections.Generic.List<Hd2Payload> All => all;
+
+    /// <summary>The cart the given team pushes, or null.</summary>
+    public static Hd2Payload ForTeam(Hd2Team side)
+    {
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] != null && all[i].team == side)
+                return all[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>The cart that runs on the given rail, or null.</summary>
+    public static Hd2Payload OnRail(Hd2GrindRail grindRail)
+    {
+        if (grindRail == null)
+            return null;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] != null && all[i].rail == grindRail)
+                return all[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>Distance of the front foot along the rail.</summary>
+    public float FrontDistance => frontDistance;
+
+    public bool AtEnd => posed && rail != null && frontDistance >= rail.length - 0.01f;
+
+    /// <summary>Living riders on the deck from the given team, as of the last frame.</summary>
+    public int RidersOf(Hd2Team side)
+    {
+        if (side == team)
+            return teamRiders;
+        return side == Hd2Team.None ? 0 : enemyRiders;
+    }
+
+    public int RiderCount => riderCount;
+
+    public Transform RiderAt(int index)
+    {
+        return index >= 0 && index < riderCount ? riders[index] : null;
+    }
     Vector3 noseLocal;
     Vector3 tailLocal;
     static readonly RaycastHit[] deckHits = new RaycastHit[16];
@@ -103,7 +158,7 @@ public class Hd2Payload : MonoBehaviour
 
     float scoreCarry;
 
-    // The cart only moves with no red rider on it, so everyone counted is a pusher.
+    // The cart only moves with no enemy rider on it, so everyone counted is a pusher.
     void CreditRiders(float moved)
     {
         scoreCarry += moved;
@@ -136,12 +191,15 @@ public class Hd2Payload : MonoBehaviour
     void OnEnable()
     {
         current = this;
+        if (!all.Contains(this))
+            all.Add(this);
     }
 
     void OnDisable()
     {
+        all.Remove(this);
         if (current == this)
-            current = null;
+            current = all.Count > 0 ? all[all.Count - 1] : null;
     }
 
     void LateUpdate()
@@ -155,6 +213,8 @@ public class Hd2Payload : MonoBehaviour
         int blue = 0;
         int red = 0;
         CountRiders(ref blue, ref red);
+        teamRiders = team == Hd2Team.Red ? red : blue;
+        enemyRiders = team == Hd2Team.Red ? blue : red;
         CarryRiders();
         lastPosition = transform.position;
         lastRotation = transform.rotation;
@@ -336,16 +396,24 @@ public class Hd2Payload : MonoBehaviour
 
     public static Vector3 SteerBot(Vector3 feet, Vector3 move)
     {
-        if (current == null)
-            return move;
-        return current.SteerClear(feet, move);
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] != null)
+                move = all[i].SteerClear(feet, move);
+        }
+
+        return move;
     }
 
     public static bool BlocksRoute(Vector3 from, Vector3 to)
     {
-        if (current == null)
-            return false;
-        return current.CrossesNose(from, to);
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i] != null && all[i].CrossesNose(from, to))
+                return true;
+        }
+
+        return false;
     }
 
     Vector3 SteerClear(Vector3 feet, Vector3 move)
@@ -597,59 +665,57 @@ public class Hd2Payload : MonoBehaviour
         int blue = 0;
         int red = 0;
         CountRiders(ref blue, ref red);
-        if (red > 0 || blue <= 0)
+        int pushers = team == Hd2Team.Red ? red : blue;
+        int stoppers = team == Hd2Team.Red ? blue : red;
+        if (stoppers > 0 || pushers <= 0)
             return 0f;
-        if (blue == 1)
+        if (pushers == 1)
             return BaseSpeed;
-        if (blue == 2)
+        if (pushers == 2)
             return BaseSpeed * 1.1f;
         return BaseSpeed * 1.2f;
     }
 
+    // Every live player and bot with feet on this deck. Checked body by body: a box overlap
+    // filled its buffer with the bots' many hit-box colliders and missed riders.
     void CountRiders(ref int blue, ref int red)
     {
         riderCount = 0;
-        if (floor == null || floorMesh == null)
+        if (floor == null)
             return;
 
-        Bounds box = floorMesh.bounds;
-        Vector3 scale = floor.lossyScale;
-        Vector3 half = new Vector3(
-            box.extents.x * Mathf.Abs(scale.x) + 0.3f,
-            1.3f,
-            box.extents.z * Mathf.Abs(scale.z) + 0.3f);
-        Vector3 center = floor.TransformPoint(new Vector3(box.center.x, box.max.y, box.center.z));
-        center += floor.up * 1.1f;
-        int count = Physics.OverlapBoxNonAlloc(center, half, overlap, floor.rotation, ~0, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < count; i++)
-        {
-            Collider collider = overlap[i];
-            if (collider == null || collider.transform == transform || collider.transform.IsChildOf(transform))
-                continue;
+        for (int i = 0; i < Hd2Locomotion.ActiveCount; i++)
+            CountRider(Hd2Locomotion.ActiveAt(i), ref blue, ref red);
+        for (int i = 0; i < Hd2EnemyBot.ActiveCount; i++)
+            CountRider(Hd2EnemyBot.ActiveAt(i), ref blue, ref red);
+    }
 
-            Component body = collider.GetComponentInParent<Hd2Locomotion>();
-            if (body == null)
-                body = collider.GetComponentInParent<Hd2EnemyBot>();
-            if (body == null || AlreadySeen(body))
-                continue;
+    void CountRider(Component body, ref int blue, ref int red)
+    {
+        if (body == null || !body.gameObject.activeInHierarchy || AlreadySeen(body))
+            return;
+        var health = body.GetComponent<Hd2Health>();
+        if (health != null && health.IsDead)
+            return;
+        if (!NearDeck(body.transform.position) || !FeetOnDeck(body.transform.position))
+            return;
 
-            var health = body.GetComponent<Hd2Health>();
-            if (health != null && health.IsDead)
-                continue;
-            if (!FeetOnDeck(body.transform.position))
-                continue;
+        Hd2Team team = Hd2SpawnField.TeamOf(body);
+        if (team == Hd2Team.Blue)
+            blue++;
+        else if (team == Hd2Team.Red)
+            red++;
+        else
+            return;
 
-            Hd2Team team = Hd2SpawnField.TeamOf(body);
-            if (team == Hd2Team.Blue)
-                blue++;
-            else if (team == Hd2Team.Red)
-                red++;
-            else
-                continue;
+        if (riderCount < riders.Length)
+            riders[riderCount++] = body.transform;
+    }
 
-            if (riderCount < riders.Length)
-                riders[riderCount++] = body.transform;
-        }
+    // Cheap pre-check before the foot overlap: within a few metres of the deck.
+    bool NearDeck(Vector3 point)
+    {
+        return (point - floor.position).sqrMagnitude < 36f;
     }
 
     public bool FeetOnDeck(Vector3 feet)

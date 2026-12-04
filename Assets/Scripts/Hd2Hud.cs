@@ -286,10 +286,10 @@ public class Hd2Hud : MonoBehaviour
 
     Hd2Text countdownNote;
 
-    // Elimination: 3, 2, 1, then GO! dead center while everyone waits for the gates.
+    // Elimination and Payload Race: 3, 2, 1, then GO! dead center while everyone waits for the gates.
     void RefreshCountdown()
     {
-        string text = Hd2Elimination.CountdownText;
+        string text = Hd2Elimination.CountdownText ?? Hd2PayloadRace.CountdownText;
         if (string.IsNullOrEmpty(text))
         {
             if (countdownNote != null && countdownNote.gameObject.activeSelf)
