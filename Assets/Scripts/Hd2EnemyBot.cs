@@ -1213,6 +1213,19 @@ public class Hd2EnemyBot : MonoBehaviour
                 DismountRail();
             moveDir = Vector3.zero;
         }
+        else if (RoundCartFront(cart, out Vector3 around))
+        {
+            // Ahead of the cart (after the checkpoint we spawn up the track): its front kills,
+            // so stay off the rail and walk wide around its side to board from behind.
+            payloadRailRide = false;
+            payloadClosestGap = float.MaxValue;
+            if (grinding)
+                DismountRail();
+            moveDir = Flat(around - transform.position);
+            moveDir = ClearOfWater(moveDir);
+            if (WallAhead(1.6f, out Vector3 away) && moveDir.sqrMagnitude > 0.0001f)
+                moveDir = Vector3.Slerp(moveDir, away, 0.5f).normalized;
+        }
         else
         {
             bool holdRail = grinding && grindRail == cart.rail && grindSign >= 0f && StillBehindCart(cart);
@@ -1273,6 +1286,52 @@ public class Hd2EnemyBot : MonoBehaviour
             }
             AimAt(transform.position + Vector3.up * 1.2f + transform.forward * 8f, false);
         }
+    }
+
+    const float RoundWidth = 3f;
+
+    // When this bot is ahead of the cart's nose (or out beside the cart), a waypoint that takes
+    // it wide around the cart's side to behind its tail: first out to the side, then back past
+    // the cart. False once it is behind the cart (board as usual) or the cart has no rail.
+    bool RoundCartFront(Hd2Payload cart, out Vector3 waypoint)
+    {
+        waypoint = Vector3.zero;
+        Hd2GrindRail rail = cart != null ? cart.rail : null;
+        if (rail == null || rail.length < 1f)
+            return false;
+
+        cart.RailSpan(out float tail, out float nose);
+        float along = rail.DistanceAlong(transform.position);
+        if (along < tail)
+            return false;
+
+        // Rail direction at the nose and which side of the track this bot is on.
+        Vector3 ahead = rail.PointAlong(Mathf.Min(rail.length, nose + 0.5f));
+        Vector3 back = rail.PointAlong(Mathf.Max(0f, nose - 0.5f));
+        Vector3 forward = Flat(ahead - back);
+        if (forward.sqrMagnitude < 0.0001f)
+            return false;
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Vector3 nearest = rail.PointAlong(along);
+        float side = Vector3.Dot(transform.position - nearest, right);
+        Vector3 outward = side >= 0f ? right : -right;
+        float off = Mathf.Abs(side);
+        // Beside the cart but not ahead of it: keep going round only if out to the side (a bot
+        // on the track here is stepping on from behind).
+        if (along < nose - 0.5f && off < 1.5f)
+            return false;
+
+        if (along >= nose - 0.5f && off < RoundWidth - 0.5f)
+        {
+            // Too close to the track: step out to the side, a little ahead of the nose.
+            waypoint = rail.PointAlong(Mathf.Min(rail.length, Mathf.Max(along, nose + 1.5f))) + outward * RoundWidth;
+            return true;
+        }
+
+        // Out to the side: walk back past the cart to behind its tail.
+        waypoint = rail.PointAlong(Mathf.Max(0f, tail - 1.5f)) + outward * (RoundWidth * 0.7f);
+        return true;
     }
 
     // The nearest living enemy standing on the cart that this bot can see (any direction).
