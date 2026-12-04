@@ -76,6 +76,8 @@ public class Hd2Hud : MonoBehaviour
     int shownC = -1;
     Hd2Text redScore;
     Hd2Text blueScore;
+    Hd2Text redPush;
+    Hd2Text bluePush;
     Hd2Text clockReadout;
     Hd2Text roundNote;
     Hd2Text deadNote;
@@ -756,11 +758,12 @@ public class Hd2Hud : MonoBehaviour
                     buttonC = point;
             }
 
-            if (!shootout && buttonA == null && buttonB == null && buttonC == null)
+            bool race = Hd2PayloadRace.Present;
+            if (!shootout && !race && buttonA == null && buttonB == null && buttonC == null)
                 return;
 
             Transform parent = view != null ? view : transform;
-            if (!shootout && !Hd2ControlPoint.Present)
+            if (!shootout && !race && !Hd2ControlPoint.Present)
             {
                 if (buttonA != null)
                     pointA = MakePoint(parent, new Vector3(-0.40f, -0.145f, 0.9f), "A");
@@ -791,6 +794,12 @@ public class Hd2Hud : MonoBehaviour
     {
         if (!dominationReady || clockReadout == null)
             return;
+
+        if (Hd2PayloadRace.Present)
+        {
+            RefreshRace();
+            return;
+        }
 
         bool shootout = Hd2Shootout.Present;
         bool control = Hd2ControlPoint.Present;
@@ -831,6 +840,59 @@ public class Hd2Hud : MonoBehaviour
         }
 
         RefreshRoundNote();
+    }
+
+    // Payload Race: each cart's progress along its rail ("23.4%") and the 15-minute clock.
+    void RefreshRace()
+    {
+        int red = Mathf.FloorToInt(Hd2PayloadRace.Progress(Hd2Team.Red) * 10f);
+        int blue = Mathf.FloorToInt(Hd2PayloadRace.Progress(Hd2Team.Blue) * 10f);
+        if (red != shownRed)
+        {
+            shownRed = red;
+            redScore.text = Hd2PayloadRace.ProgressText(Hd2Team.Red);
+        }
+
+        if (blue != shownBlue)
+        {
+            shownBlue = blue;
+            blueScore.text = Hd2PayloadRace.ProgressText(Hd2Team.Blue);
+        }
+
+        PaintPush(ref redPush, redScore, Hd2Team.Red);
+        PaintPush(ref bluePush, blueScore, Hd2Team.Blue);
+
+        float left = Hd2PayloadRace.TimeLeft;
+        int second = Mathf.Clamp(left <= 0f ? 0 : Mathf.CeilToInt(left), 0, 900);
+        if (second != shownClock)
+        {
+            shownClock = second;
+            clockReadout.text = clocks[second];
+        }
+    }
+
+    // The cart's push under its team's score, in the team color: V stopped, > to >>> for 1 to 3.
+    void PaintPush(ref Hd2Text push, Hd2Text score, Hd2Team team)
+    {
+        if (score == null)
+            return;
+        if (push == null)
+        {
+            push = MakeReadout(score.transform.parent, score.transform.localPosition, score.color, score.anchor);
+            push.fontStyle = FontStyle.Bold;
+        }
+
+        bool show = score.gameObject.activeSelf;
+        if (push.gameObject.activeSelf != show)
+            push.gameObject.SetActive(show);
+        push.anchor = score.anchor;
+        push.characterSize = score.characterSize;
+        push.color = score.color;
+        push.transform.localRotation = score.transform.localRotation;
+        push.transform.localPosition = score.transform.localPosition + new Vector3(0f, -0.04f, 0f);
+        string text = Hd2PayloadRace.PushText(team);
+        if (push.text != text)
+            push.text = text;
     }
 
     // Elimination: DRAW (or another note) under the clock until the next round.

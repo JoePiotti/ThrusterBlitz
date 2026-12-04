@@ -144,7 +144,10 @@ public class Hd2Payload : MonoBehaviour
     void Update()
     {
         if (!posed || rail == null || Hd2SpawnField.Locked)
+        {
+            PushLevel = 0;
             return;
+        }
 
         float rate = Speed();
         if (rate <= 0f || frontDistance >= rail.length)
@@ -660,6 +663,12 @@ public class Hd2Payload : MonoBehaviour
         return stand;
     }
 
+    /// <summary>
+    /// How hard the cart is being pushed: 0 when stopped (nobody on it, an enemy on it, or not
+    /// running), else 1 to 3 for that many of its team on it.
+    /// </summary>
+    public int PushLevel { get; private set; }
+
     float Speed()
     {
         int blue = 0;
@@ -667,8 +676,10 @@ public class Hd2Payload : MonoBehaviour
         CountRiders(ref blue, ref red);
         int pushers = team == Hd2Team.Red ? red : blue;
         int stoppers = team == Hd2Team.Red ? blue : red;
-        if (stoppers > 0 || pushers <= 0)
+        PushLevel = 0;
+        if (stoppers > 0 || pushers <= 0 || Hd2PayloadRace.Decided || frontDistance >= rail.length)
             return 0f;
+        PushLevel = Mathf.Min(pushers, 3);
         if (pushers == 1)
             return BaseSpeed;
         if (pushers == 2)
