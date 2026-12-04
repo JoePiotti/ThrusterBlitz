@@ -76,8 +76,6 @@ public class Hd2Hud : MonoBehaviour
     int shownC = -1;
     Hd2Text redScore;
     Hd2Text blueScore;
-    Hd2Text redPush;
-    Hd2Text bluePush;
     Hd2Text clockReadout;
     Hd2Text roundNote;
     Hd2Text deadNote;
@@ -845,8 +843,10 @@ public class Hd2Hud : MonoBehaviour
     // Payload Race: each cart's progress along its rail ("23.4%") and the 15-minute clock.
     void RefreshRace()
     {
-        int red = Mathf.FloorToInt(Hd2PayloadRace.Progress(Hd2Team.Red) * 10f);
-        int blue = Mathf.FloorToInt(Hd2PayloadRace.Progress(Hd2Team.Blue) * 10f);
+        // Chevrons sit on the outer side of each percentage, on the same row, so the number
+        // stays put by the centre line and nothing spills into the row below.
+        int red = Mathf.FloorToInt(Hd2PayloadRace.Progress(Hd2Team.Red) * 10f) * 4 + Hd2PayloadRace.PushLevel(Hd2Team.Red);
+        int blue = Mathf.FloorToInt(Hd2PayloadRace.Progress(Hd2Team.Blue) * 10f) * 4 + Hd2PayloadRace.PushLevel(Hd2Team.Blue);
         if (red != shownRed)
         {
             shownRed = red;
@@ -859,8 +859,8 @@ public class Hd2Hud : MonoBehaviour
             blueScore.text = Hd2PayloadRace.ProgressText(Hd2Team.Blue);
         }
 
-        PaintPush(ref redPush, redScore, Hd2Team.Red);
-        PaintPush(ref bluePush, blueScore, Hd2Team.Blue);
+        PlaceChevrons(redChevrons, redScore, Hd2PayloadRace.PushLevel(Hd2Team.Red), false);
+        PlaceChevrons(blueChevrons, blueScore, Hd2PayloadRace.PushLevel(Hd2Team.Blue), true);
 
         float left = Hd2PayloadRace.TimeLeft;
         int second = Mathf.Clamp(left <= 0f ? 0 : Mathf.CeilToInt(left), 0, 900);
@@ -871,28 +871,118 @@ public class Hd2Hud : MonoBehaviour
         }
     }
 
-    // The cart's push under its team's score, in the team color: V stopped, > to >>> for 1 to 3.
-    void PaintPush(ref Hd2Text push, Hd2Text score, Hd2Team team)
+    const float ChevronGap = 0.006f;
+    readonly Transform[] redChevrons = new Transform[3];
+    readonly Transform[] blueChevrons = new Transform[3];
+    static Texture2D chevronTexture;
+
+    // A team's push beside its percentage, drawn as chevron icons in the team color: one
+    // pointing down when the cart is stopped, one to three pointing right for 1 to 3 riders.
+    // Red's sit left of its number, Blue's right of it.
+    void PlaceChevrons(Transform[] chevrons, Hd2Text score, int level, bool toRight)
     {
-        if (score == null)
+        if (score == null || view == null)
             return;
-        if (push == null)
+        var label = score.GetComponent<TMPro.TMP_Text>();
+        if (label == null)
+            label = score.GetComponentInChildren<TMPro.TMP_Text>();
+        bool show = score.gameObject.activeInHierarchy && label != null;
+        int count = level <= 0 ? 1 : level;
+
+        Vector3 edge = Vector3.zero;
+        float size = 0f;
+        if (show)
         {
-            push = MakeReadout(score.transform.parent, score.transform.localPosition, score.color, score.anchor);
-            push.fontStyle = FontStyle.Bold;
+            Bounds box = label.textBounds;
+            Transform t = label.transform;
+            edge = view.InverseTransformPoint(t.TransformPoint(new Vector3(toRight ? box.max.x : box.min.x, box.center.y, 0f)));
+            Vector3 top = view.InverseTransformPoint(t.TransformPoint(new Vector3(box.center.x, box.max.y, 0f)));
+            Vector3 bottom = view.InverseTransformPoint(t.TransformPoint(new Vector3(box.center.x, box.min.y, 0f)));
+            size = Mathf.Abs(top.y - bottom.y) * 0.8f;
+            show = size > 0.0001f;
         }
 
-        bool show = score.gameObject.activeSelf;
-        if (push.gameObject.activeSelf != show)
-            push.gameObject.SetActive(show);
-        push.anchor = score.anchor;
-        push.characterSize = score.characterSize;
-        push.color = score.color;
-        push.transform.localRotation = score.transform.localRotation;
-        push.transform.localPosition = score.transform.localPosition + new Vector3(0f, -0.04f, 0f);
-        string text = Hd2PayloadRace.PushText(team);
-        if (push.text != text)
-            push.text = text;
+        for (int i = 0; i < chevrons.Length; i++)
+        {
+            bool on = show && i < count;
+            if (chevrons[i] == null)
+            {
+                if (!on)
+                    continue;
+                chevrons[i] = MakeChevron(score.color);
+            }
+
+            if (chevrons[i].gameObject.activeSelf != on)
+                chevrons[i].gameObject.SetActive(on);
+            if (!on)
+                continue;
+
+            // Stacked chevrons overlap a little, like >>> drawn as one mark.
+            float step = size * 0.55f;
+            float offset = ChevronGap + size * 0.5f + step * i;
+            chevrons[i].localPosition = edge + new Vector3(toRight ? offset : -offset, 0f, 0f);
+            chevrons[i].localRotation = Quaternion.Euler(0f, 0f, level <= 0 ? -90f : 0f);
+            chevrons[i].localScale = Vector3.one * size;
+        }
+    }
+
+    Transform MakeChevron(Color color)
+    {
+        var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        quad.name = "PushChevron";
+        Destroy(quad.GetComponent<Collider>());
+        quad.transform.SetParent(view, false);
+        var shared = Resources.Load<Material>("HealthHudIcon");
+        var renderer = quad.GetComponent<MeshRenderer>();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        if (shared != null)
+        {
+            var material = new Material(shared);
+            material.mainTexture = ChevronTexture();
+            material.color = color;
+            renderer.sharedMaterial = material;
+        }
+        return quad.transform;
+    }
+
+    // A right-pointing chevron, black ink on white (the HUD icon shader draws the dark part).
+    static Texture2D ChevronTexture()
+    {
+        if (chevronTexture != null)
+            return chevronTexture;
+
+        const int size = 64;
+        chevronTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        chevronTexture.wrapMode = TextureWrapMode.Clamp;
+        var pixels = new Color32[size * size];
+        Vector2 a = new Vector2(0.3f, 0.12f);
+        Vector2 tip = new Vector2(0.72f, 0.5f);
+        Vector2 b = new Vector2(0.3f, 0.88f);
+        const float half = 0.1f;
+        const float soft = 1.5f / size;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2((x + 0.5f) / size, (y + 0.5f) / size);
+                float d = Mathf.Min(SegmentDistance(p, a, tip), SegmentDistance(p, tip, b));
+                float ink = Mathf.Clamp01((half + soft - d) / (2f * soft));
+                byte shade = (byte)Mathf.RoundToInt(255f * (1f - ink));
+                pixels[y * size + x] = new Color32(shade, shade, shade, 255);
+            }
+        }
+
+        chevronTexture.SetPixels32(pixels);
+        chevronTexture.Apply(false, true);
+        return chevronTexture;
+    }
+
+    static float SegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+        return Vector2.Distance(p, a + ab * t);
     }
 
     // Elimination: DRAW (or another note) under the clock until the next round.

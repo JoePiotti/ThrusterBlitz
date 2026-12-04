@@ -315,13 +315,13 @@ public class Hd2PayloadRace : MonoBehaviour
             side.startDistance = cart.FrontDistance;
     }
 
-    /// <summary>The team cart's push as the HUD shows it: "V" stopped, ">" to ">>>" for 1 to 3 riders.</summary>
-    public static string PushText(Hd2Team team)
+    /// <summary>The team cart's push: 0 stopped, 1 to 3 for that many riders.</summary>
+    public static int PushLevel(Hd2Team team)
     {
         Hd2Payload cart = Hd2Payload.ForTeam(team);
-        int level = cart != null ? cart.PushLevel : 0;
-        return level <= 0 ? "V" : level == 1 ? ">" : level == 2 ? ">>" : ">>>";
+        return cart != null ? cart.PushLevel : 0;
     }
+
 
     void CheckCheckpoint(Side side)
     {
