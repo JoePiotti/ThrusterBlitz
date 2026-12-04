@@ -10,6 +10,12 @@ public class Hd2Water : MonoBehaviour
 
     public static void Splash(Vector3 point, bool body)
     {
+        if (Hd2Lava.Covers(point))
+        {
+            Hd2Lava.Burn(point, body);
+            return;
+        }
+
         var splash = new GameObject(body ? "RobotSplash" : "BulletSplash");
         splash.transform.SetPositionAndRotation(point + Vector3.up * 0.04f, Quaternion.LookRotation(Vector3.up));
 
@@ -37,6 +43,14 @@ public class Hd2Water : MonoBehaviour
 
     static void Configure(ParticleSystem particles, float scale, int count, bool mist)
     {
+        if (mist)
+            Configure(particles, scale, count, true, new Color(0.82f, 0.94f, 1f, 0.45f), new Color(1f, 1f, 1f, 0.22f));
+        else
+            Configure(particles, scale, count, false, new Color(0.72f, 0.9f, 1f, 0.95f), Color.white);
+    }
+
+    internal static void Configure(ParticleSystem particles, float scale, int count, bool mist, Color colorA, Color colorB)
+    {
         particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = particles.main;
         main.playOnAwake = false;
@@ -50,18 +64,14 @@ public class Hd2Water : MonoBehaviour
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.45f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f * scale, 1.6f * scale);
             main.startSize = new ParticleSystem.MinMaxCurve(0.08f * scale, 0.2f * scale);
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.82f, 0.94f, 1f, 0.45f),
-                new Color(1f, 1f, 1f, 0.22f));
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
         }
         else
         {
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.75f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f * scale, 5.5f * scale);
             main.startSize = new ParticleSystem.MinMaxCurve(0.025f * scale, 0.07f * scale);
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.72f, 0.9f, 1f, 0.95f),
-                Color.white);
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
         }
 
         var emission = particles.emission;
