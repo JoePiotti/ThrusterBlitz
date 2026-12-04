@@ -21,9 +21,8 @@ public class Hd2Rocket : MonoBehaviour
     public float launchSpeed = 16f;
     public float acceleration = 20f;
     public float accelerationGain = 30f;
-    // Trying 80 m/s and a 12 m min radius (was 60 m/s and 6.67 m).
+    // Fixed 20 m turn radius at every speed (was 12 m at launch easing to 20 m at top speed).
     public float maxSpeed = 80f;
-    public float minTurnRadiusMeters = 12f;
     public float turnRadiusMeters = 20f;
     public float maxFlightSeconds = 6f;
     public float innerRadiusMeters = 1.5f;
@@ -236,9 +235,7 @@ public class Hd2Rocket : MonoBehaviour
                 desired = toAim.normalized;
         }
 
-        float speedT = Mathf.InverseLerp(launchSpeed, Mathf.Max(launchSpeed + 0.01f, maxSpeed), speed);
-        float radius = Mathf.Lerp(minTurnRadiusMeters, turnRadiusMeters, speedT);
-        radius = Mathf.Max(0.05f, radius);
+        float radius = Mathf.Max(0.05f, turnRadiusMeters);
         float maxRadians = speed / radius * dt;
         direction = Vector3.RotateTowards(direction, desired, maxRadians, 0f);
         float accel = acceleration + accelerationGain * age;
