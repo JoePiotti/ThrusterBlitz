@@ -1485,16 +1485,25 @@ public class Hd2EnemyBot : MonoBehaviour
             return true;
         }
 
-        Vector3 mount = rail.PointAlong(along);
-        float sign = SignToward(rail, along, goal);
-        float mountGap = Horizontal(mount);
-        if (mountGap >= 0.8f && mountGap <= BlitzRange && !blitzPending && (meter == null || meter.TrySpend()))
+        // Aiming the blitz onto the rail: wait for it to launch (snapping on here teleported).
+        if (blitzPending)
         {
-            BeginTravel(mount, rail, sign);
+            moveDir = Vector3.zero;
             return true;
         }
 
-        if (mountGap > BlitzRange)
+        Vector3 mount = rail.PointAlong(along);
+        float sign = SignToward(rail, along, goal);
+        float mountGap = Horizontal(mount);
+        if (mountGap >= 0.8f && mountGap <= BlitzRange && (meter == null || meter.TrySpend()))
+        {
+            BeginTravel(mount, rail, sign);
+            moveDir = Vector3.zero;
+            return true;
+        }
+
+        // Too far to blitz, or no thrust left: walk to the rail and step on once beside it.
+        if (mountGap >= 0.8f)
         {
             moveDir = Flat(mount - transform.position);
             return true;
