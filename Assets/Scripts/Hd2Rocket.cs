@@ -21,9 +21,9 @@ public class Hd2Rocket : MonoBehaviour
     public float launchSpeed = 16f;
     public float acceleration = 20f;
     public float accelerationGain = 30f;
-    // Fixed 20 m turn radius at every speed (was 12 m at launch easing to 20 m at top speed).
+    // Fixed 30 m turn radius at every speed (tried 20 m; originally 12 m easing to 20 m).
     public float maxSpeed = 80f;
-    public float turnRadiusMeters = 20f;
+    public float turnRadiusMeters = 30f;
     public float maxFlightSeconds = 6f;
     public float innerRadiusMeters = 1.5f;
     public float innerDamage = 60f;
