@@ -101,7 +101,7 @@ public static class Hd2MirrorSides
             Place(originals[i], copies[i], reflect, true);
 
         // 4. Blue becomes Red.
-        int renamed = 0, teams = 0, materials = 0;
+        int renamed = 0, teams = 0, materials = 0, rails = 0;
         var made = new List<string>();
         var redFor = new Dictionary<Material, Material>();
         for (int i = 0; i < copies.Count; i++)
@@ -111,6 +111,7 @@ public static class Hd2MirrorSides
                 renamed += Rename(t.gameObject);
                 teams += SwapTeams(t.gameObject);
                 materials += SwapMaterials(t.gameObject, redFor, made);
+                rails += RedRail(t.gameObject);
             }
         }
 
@@ -120,7 +121,7 @@ public static class Hd2MirrorSides
         EditorSceneManager.MarkSceneDirty(red.gameObject.scene);
         Undo.CollapseUndoOperations(group);
         Selection.objects = selection;
-        Debug.Log($"Mirror sides: {copies.Count} objects mirrored into Red Side; {renamed} renamed, {teams} team fields and {materials} material slots switched to red."
+        Debug.Log($"Mirror sides: {copies.Count} objects mirrored into Red Side; {renamed} renamed, {teams} team fields, {materials} material slots and {rails} rails switched to red."
             + (made.Count > 0 ? " New red materials made: " + string.Join(", ", made) + "." : "")
             + (rebuilt > 0 ? $" Rebuilt {rebuilt} missing Blue Side meshes." : "")
             + (restored > 0 ? $" Kept {restored} Red Side colors." : ""));
@@ -375,6 +376,21 @@ public static class Hd2MirrorSides
         }
 
         return swapped;
+    }
+
+    // A blue rail (more blue than red) turns red by swapping its red and blue channels, so a
+    // renamed rail no longer keeps Blue Side's color. Colors set by hand are put back after.
+    static int RedRail(GameObject go)
+    {
+        var rail = go.GetComponent<Hd2GrindRail>();
+        if (rail == null || rail.color.b <= rail.color.r)
+            return 0;
+        Undo.RecordObject(rail, "Mirror sides");
+        Color c = rail.color;
+        rail.color = new Color(c.b, c.g, c.r, c.a);
+        rail.SendMessage("OnValidate", SendMessageOptions.DontRequireReceiver); // repaint the beam
+        EditorUtility.SetDirty(rail);
+        return 1;
     }
 
     static Material RedVersion(Material blue, List<string> made)
