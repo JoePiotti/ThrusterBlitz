@@ -98,6 +98,26 @@ public class Hd2Payload : MonoBehaviour
 
     public int RiderCount => riderCount;
 
+    // With no rail set, ride the one both feet sit closest to (each side has its own track
+    // plus other grind rails, so the first rail found is often the wrong one).
+    static Hd2GrindRail NearestRail(Vector3 front, Vector3 back)
+    {
+        Hd2GrindRail best = null;
+        float bestGap = float.MaxValue;
+        foreach (Hd2GrindRail candidate in FindObjectsByType<Hd2GrindRail>(FindObjectsSortMode.None))
+        {
+            float gap = Vector3.Distance(candidate.PointAlong(candidate.DistanceAlong(front)), front)
+                + Vector3.Distance(candidate.PointAlong(candidate.DistanceAlong(back)), back);
+            if (gap < bestGap)
+            {
+                bestGap = gap;
+                best = candidate;
+            }
+        }
+
+        return best;
+    }
+
     public Transform RiderAt(int index)
     {
         return index >= 0 && index < riderCount ? riders[index] : null;
@@ -108,8 +128,6 @@ public class Hd2Payload : MonoBehaviour
 
     void Start()
     {
-        if (rail == null)
-            rail = FindFirstObjectByType<Hd2GrindRail>();
         if (frontFoot == null)
             frontFoot = FindNamed("Front Foot");
         if (backFoot == null)
@@ -122,6 +140,8 @@ public class Hd2Payload : MonoBehaviour
                 floorMesh = filter.sharedMesh;
         }
 
+        if (rail == null && frontFoot != null && backFoot != null)
+            rail = NearestRail(frontFoot.position, backFoot.position);
         if (rail == null || frontFoot == null || backFoot == null)
             return;
 
