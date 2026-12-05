@@ -26,7 +26,7 @@ public class Hd2VisionCone : MonoBehaviour
         into.Clear();
         for (int i = 0; i < fighters.Count; i++)
         {
-            if (fighters[i] != null)
+            if (Present(fighters[i]))
                 into.Add(fighters[i]);
         }
     }
@@ -37,6 +37,13 @@ public class Hd2VisionCone : MonoBehaviour
     {
         if (index < 0 || index >= fighters.Count)
             return null;
-        return fighters[index];
+        return Present(fighters[index]) ? fighters[index] : null;
+    }
+
+    // A body switched off (a bot benched for a player's slot) is not there to be seen. Its team
+    // can't be read while inactive either, so other bots took it for an enemy and shot at it.
+    static bool Present(Transform fighter)
+    {
+        return fighter != null && fighter.gameObject.activeInHierarchy;
     }
 }
