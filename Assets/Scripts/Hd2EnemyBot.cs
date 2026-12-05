@@ -1215,7 +1215,7 @@ public class Hd2EnemyBot : MonoBehaviour
         }
         else if (RoundCartFront(cart, out Vector3 around))
         {
-            // Ahead of the cart (after the checkpoint we spawn up the track): its front kills,
+            // Ahead of the cart (the track loops back past the bases): its front kills,
             // so stay off the rail and walk wide around its side to board from behind.
             payloadRailRide = false;
             payloadClosestGap = float.MaxValue;
@@ -1961,15 +1961,6 @@ public class Hd2EnemyBot : MonoBehaviour
     }
 
     /// <summary>Payload Race: the team's spawn moved up. Respawn at this point from now on.</summary>
-    public void MoveHome(Transform spawn)
-    {
-        if (spawn == null)
-            return;
-        homeSpawn = spawn;
-        if (health != null)
-            health.PinSpawn(spawn.position, spawn.rotation);
-    }
-
     public void PullFromMatch()
     {
         ReleaseGuns();
