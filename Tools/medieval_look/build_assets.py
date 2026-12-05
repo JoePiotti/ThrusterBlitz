@@ -28,7 +28,7 @@ def tex_meta(guid, srgb, normal, size):
 
 guids = {}
 for f in sorted(os.listdir(OUT)):
-    if not f.endswith(".png"):
+    if not (f.endswith("_Albedo.png") or f.endswith("_Normal.png")):
         continue
     name = f[:-4]
     g = stable_guid(name)
