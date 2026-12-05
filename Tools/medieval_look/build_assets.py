@@ -80,6 +80,5 @@ material("Planks", smooth=0.18)
 material("Boards", smooth=0.15)
 material("TimberPlaster", smooth=0.1)
 material("Beam", smooth=0.15)
-# floor: 148 x 197 m; grass blades every ~1.5 m
-material("Meadow", smooth=0.08, bump=0.6, detail="GrassDetail", detail_scale=(99, 131))
+material("Grass", smooth=0.08, bump=0.8)
 print("materials written to", DST)

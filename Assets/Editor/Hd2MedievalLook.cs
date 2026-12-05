@@ -7,7 +7,7 @@ using UnityEngine.ProBuilder;
 /// <summary>
 /// Tools > HD2 > Apply Storybook Medieval Look (open scene).
 /// Skins the Payload Race map face by face, for what each face is and where it sits:
-///   floor      - a meadow over the whole ground, grass blades from a detail map
+///   floor      - painted meadow grass, tiled every 8 m
 ///   track      - cobbled roads and ramps, stone edging on the sides
 ///   castle     - coursed stone walls, flagstone tops and walkways, stone merlons, and a
 ///                team-coloured heraldic band on each tower ring
@@ -327,7 +327,7 @@ static class Hd2MedievalLook
         switch (role)
         {
             case "floor":
-                return up ? new Pick("Meadow", Map.Fit) : KeepFace;
+                return up ? new Pick("Grass", Map.World, 8f, 8f) : KeepFace;
 
             case "track":
                 if (up)

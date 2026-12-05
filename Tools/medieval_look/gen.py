@@ -553,7 +553,7 @@ def meadow():
     fm = np.zeros((H, W))
     colors = [C("fff4f0"), C("ffd84a"), C("ff8fb8"), C("b9a6ff")]
     clump = noise(W, H, 30, 114, 3) > 0.62
-    for _ in range(26000):
+    for _ in range(9000):
         x, y = r.integers(0, W), r.integers(0, H)
         if not clump[y, x]:
             continue
@@ -568,6 +568,51 @@ def meadow():
     save("Meadow", "Albedo", alb)
     save("Meadow", "Normal", normal_from(hgt, 2.0), (512, 512))
     print("   Meadow")
+
+
+def grass():
+    """The floor: painted meadow tiled every 8 m. Soft light and dark patches, grass blade
+    strokes, clover and a sprinkle of flowers (URP's detail map is stripped on this
+    project, so the blades are painted into the main texture)."""
+    W = H = 1024
+    r = np.random.default_rng(141)
+    big = noise(W, H, 3, 142, 4)
+    mid = noise(W, H, 10, 143, 4)
+    alb = paint(fill(H, W, GRASS), GRASS_DARK, smooth((0.5 - big) * 3) * 0.7)
+    alb = paint(alb, GRASS_LIGHT, smooth((big - 0.6) * 3) * 0.6)
+    alb *= (0.9 + 0.18 * mid)[..., None]
+    blades = np.zeros((H, W))
+    shade = np.zeros((H, W))
+    for _ in range(26000):
+        x, y = r.random() * W, r.random() * H
+        L = r.uniform(5, 13)
+        a = np.pi / 2 + r.uniform(-0.6, 0.6)
+        tone = r.uniform(-1, 1)
+        for t in np.linspace(0, 1, int(L)):
+            px = int(x + np.cos(a) * L * t) % W
+            py = int(y - np.sin(a) * L * t) % H
+            blades[py, px] = max(blades[py, px], t)
+            shade[py, px] = tone
+    alb *= (1 + 0.16 * shade * (blades > 0))[..., None]
+    alb = paint(alb, GRASS_LIGHT * 1.08, blades * 0.35)
+    # clover clumps
+    clover = (noise(W, H, 24, 144, 3) > 0.74) * (noise(W, H, 90, 145, 2) > 0.5)
+    alb = paint(alb, C("4f9a3a"), clover * 0.5)
+    # flowers: little 5-petal dots in clumps
+    clump = noise(W, H, 6, 146, 3) > 0.66
+    colors = [C("fff7f2"), C("ffd84a"), C("ff9cc0"), C("c2b2ff")]
+    yy, xx = np.mgrid[-3:4, -3:4]
+    disc = (xx ** 2 + yy ** 2) <= 7
+    for _ in range(700):
+        x, y = r.integers(4, W - 4), r.integers(4, H - 4)
+        if not clump[y, x]:
+            continue
+        c = colors[r.integers(0, len(colors))]
+        sub = alb[y - 3:y + 4, x - 3:x + 4]
+        sub[disc] = c
+        sub[3, 3] = GOLD
+    hgt = blur(blades, 0.7) * 0.8 + mid * 0.2
+    surface("Grass", alb, hgt, 4.0, nsize=(512, 512))
 
 
 def grass_detail():
@@ -587,7 +632,7 @@ def grass_detail():
             py = int(y - np.sin(a) * L * t) % H
             blades[py, px] = max(blades[py, px], t)
     blades = blur(blades, 0.6)
-    img = 0.40 + acc * 0.25 + blades * 0.35
+    img = 0.30 + acc * 0.35 + blades * 0.55
     hgt = blades
     alb = np.stack([img] * 3, -1)
     save("GrassDetail", "Albedo", alb)
@@ -608,5 +653,4 @@ if __name__ == "__main__":
     boards()
     timber_plaster()
     beam()
-    meadow()
-    grass_detail()
+    grass()
