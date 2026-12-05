@@ -218,7 +218,10 @@ public class Hd2GrindRail : MonoBehaviour
         Vector3 ab = path[segment + 1] - path[segment];
         if (ab.sqrMagnitude < 0.0000001f)
             return transform.forward;
-        return transform.TransformDirection(ab).normalized;
+        // TransformVector, not TransformDirection: Red Side's rails are mirrored (scale x -1),
+        // and TransformDirection ignores scale, so their tangent pointed the wrong way along
+        // any east-west run and a blitz onto them set off backwards.
+        return transform.TransformVector(ab).normalized;
     }
 
     int SegmentIndex(float distance)
