@@ -162,7 +162,8 @@ public class Hd2SpawnField : MonoBehaviour
         if (FindFirstObjectByType<Hd2Domination>() != null
             || FindFirstObjectByType<Hd2ControlPoint>() != null
             || FindFirstObjectByType<Hd2PayloadMatch>() != null
-            || FindFirstObjectByType<Hd2Shootout>() != null)
+            || FindFirstObjectByType<Hd2Shootout>() != null
+            || Hd2PayloadRace.Present)
             return;
 
         SetLocked(true);

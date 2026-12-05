@@ -271,6 +271,7 @@ public class Hd2EnemyBot : MonoBehaviour
     float nextRushAt;
     float nextShockChargeAt;
     Transform target;
+    bool boardingBeforeGo;
     Hd2DropShield shelter;
     float lostTargetAt = -1f;
 
@@ -964,6 +965,7 @@ public class Hd2EnemyBot : MonoBehaviour
         if (!Hd2Shootout.Present && !Hd2PayloadRace.Present && payloadRole == Hd2PayloadRole.None && Time.time >= modeUntil && !finishingRail && !waitingToAttack && (!domination || mode == Mode.Combat))
             PickSubmode();
 
+        boardingBeforeGo = false;
         if (retreating)
             TickRetreat();
         else if (Hd2PayloadRace.Present)
@@ -1203,6 +1205,9 @@ public class Hd2EnemyBot : MonoBehaviour
 
         Vector3 goal = cart.StandOnDeck(spawnSlot);
         bool onDeck = cart.FeetOnDeck(transform.position);
+        // During the countdown, bots bound for their own cart (it starts inside the base) may
+        // walk and hop aboard, so it rolls the moment GO sounds. Everyone else waits.
+        boardingBeforeGo = Hd2SpawnField.Locked && cart == mine && !onDeck;
         float gap = Horizontal(goal);
         bool riding = false;
         if (onDeck)
@@ -4154,7 +4159,7 @@ public class Hd2EnemyBot : MonoBehaviour
         // Before the gates open the spawn shields stop everyone. A bot that kept walking
         // pressed into the shield and ended up standing on its bottom edge out over the
         // drop, then fell when the gates opened. Hold still until then, like a player would.
-        Vector3 wish = Reaching || Hd2SpawnField.Locked ? Vector3.zero : moveDir;
+        Vector3 wish = Reaching || (Hd2SpawnField.Locked && !boardingBeforeGo) ? Vector3.zero : moveDir;
         if (wish.sqrMagnitude > 1f)
             wish.Normalize();
         float blend = 1f - Mathf.Exp(-6f * Time.deltaTime);
@@ -4172,7 +4177,7 @@ public class Hd2EnemyBot : MonoBehaviour
         }
 
         ClearSmallLedge();
-        if (!jumpBoosting && !Hd2SpawnField.Locked)
+        if (!jumpBoosting && (!Hd2SpawnField.Locked || boardingBeforeGo))
             ConsiderHop();
 
         float dt = Time.deltaTime;
