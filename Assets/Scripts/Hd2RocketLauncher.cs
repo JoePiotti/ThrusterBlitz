@@ -59,6 +59,9 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
     Material rocketMaterial;
     Transform rocketBone;
     Vector3 rocketRestScale = Vector3.one;
+    // How far (launcher-local units) the next rocket can sit back from its seat with its tail
+    // still inside the tube's back end. Measured from the mesh when the rocket is found.
+    float chamberSlide = -1f;
     const float chamberDelay = 0.8f;
     bool chambering;
     float chamberAge;
@@ -240,7 +243,7 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
         Quaternion seated = rocketBone.rotation;
         Vector3 seatedAt = rocketBone.position;
         Vector3 size = rocketBone.lossyScale;
-        float slide = 0.32f;
+        float slide = 0.2f;
         Hd2NetShots.Fired(this, seatedAt, direction, false, point, 0);
         LaunchRocket(seatedAt, seated, size, direction, point);
         PlayLaunch();
@@ -310,9 +313,10 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
         chamberRocket.transform.SetParent(transform, false);
         chamberRocket.transform.localRotation = Quaternion.Inverse(transform.rotation) * seated;
         chamberRocket.transform.localScale = Vector3.one;
-        Vector3 localBarrel = transform.InverseTransformDirection(barrel);
+        // Start inside the tube: tail at its back end, then slide forward into the seat.
+        Vector3 localBarrel = LocalBarrel();
         chamberEnd = transform.InverseTransformPoint(seatedAt);
-        chamberStart = chamberEnd - localBarrel * slide;
+        chamberStart = chamberEnd - localBarrel * (chamberSlide >= 0f ? chamberSlide : slide);
         chamberRocket.transform.localPosition = chamberStart;
         chamberRocket.SetActive(false);
         AttachRocketMesh(chamberRocket.transform, Quaternion.identity, size);
@@ -567,6 +571,46 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
         return smokeMaterial;
     }
 
+    // Along the barrel, from the seated rocket's tail back to the tube's back end (a hair inside).
+    float MeasureChamberSlide(SkinnedMeshRenderer skin, int rocketIndex)
+    {
+        var baked = new Mesh();
+        skin.BakeMesh(baked, true);
+        Vector3[] vertices = baked.vertices;
+        BoneWeight[] weights = skin.sharedMesh.boneWeights;
+        Destroy(baked);
+        Vector3 axis = LocalBarrel();
+        Vector3 seat = transform.InverseTransformPoint(rocketBone.position);
+        float tubeBack = float.MaxValue;
+        float rocketTail = float.MaxValue;
+        float tubeFront = float.MinValue;
+        for (int k = 0; k < vertices.Length; k++)
+        {
+            Vector3 local = transform.InverseTransformPoint(skin.transform.TransformPoint(vertices[k]));
+            float along = Vector3.Dot(local - seat, axis);
+            bool rocket = k < weights.Length && weights[k].boneIndex0 == rocketIndex && weights[k].weight0 > 0.5f;
+            if (rocket)
+                rocketTail = Mathf.Min(rocketTail, along);
+            else
+            {
+                tubeBack = Mathf.Min(tubeBack, along);
+                tubeFront = Mathf.Max(tubeFront, along);
+            }
+        }
+
+        if (rocketTail == float.MaxValue || tubeBack == float.MaxValue)
+            return -1f;
+        float margin = (tubeFront - tubeBack) * 0.02f;
+        return Mathf.Max(0f, rocketTail - tubeBack - margin);
+    }
+
+    // The barrel in launcher-local units (scale and the right hand's mirror included).
+    Vector3 LocalBarrel()
+    {
+        Vector3 local = transform.InverseTransformVector(Barrel());
+        return local.sqrMagnitude > 0.0000001f ? local.normalized : Vector3.right;
+    }
+
     void CacheRocketMesh()
     {
         SkinnedMeshRenderer[] skins = GetComponentsInChildren<SkinnedMeshRenderer>(true);
@@ -582,6 +626,7 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
                 rocketMesh = ExtractRocket(skins[s], i);
                 Material[] materials = skins[s].sharedMaterials;
                 rocketMaterial = i < materials.Length ? materials[i] : skins[s].sharedMaterial;
+                chamberSlide = MeasureChamberSlide(skins[s], i);
                 return;
             }
         }
