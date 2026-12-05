@@ -9,7 +9,7 @@ using UnityEngine;
 /// Each team's track loops back so its finish is near its base. Teams are filled to five as in
 /// Team Death Match, then a 3, 2, 1 countdown (shields shut, carts still) opens the gates.
 ///
-/// The HUD shows each cart's progress along its rail (23.4%). The first cart to 100% wins; when
+/// The HUD and each cart's own screen show its progress along its rail (23.4%). The first cart to 100% wins; when
 /// the 15-minute clock runs out the cart further along wins, and an exact tie is a draw.
 ///
 /// Bots play the race themselves (Hd2EnemyBot.TickRace).
@@ -137,6 +137,9 @@ public class Hd2PayloadRace : MonoBehaviour
             if (players[i] != null)
                 players[i].ReturnToBase();
         }
+
+        Hd2PayloadDisplay.AttachTo(Hd2Payload.ForTeam(Hd2Team.Blue));
+        Hd2PayloadDisplay.AttachTo(Hd2Payload.ForTeam(Hd2Team.Red));
 
         var bots = FindObjectsByType<Hd2EnemyBot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         for (int i = 0; i < bots.Length; i++)
