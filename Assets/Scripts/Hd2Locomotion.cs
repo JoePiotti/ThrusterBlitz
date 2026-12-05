@@ -3337,7 +3337,10 @@ public class Hd2Locomotion : MonoBehaviour
         Vector3 feet = transform.position;
         if (shield && !payload.DeckUnder(feet, feet.y, 1.75f, out _))
             return false;
-        if (!DeckNear(payload, feet, out Vector3 stand))
+        // Only with the feet right under the deck. Searching around the feet for deck lifted a
+        // body walking off the cart's side straight back on: as it starts to fall past the edge
+        // it brushes the deck's side. A body beside the cart is pushed out like any wall instead.
+        if (!payload.DeckUnder(feet, feet.y, 1.75f, out Vector3 stand))
             return false;
 
         float rise = stand.y - feet.y;
@@ -3355,23 +3358,6 @@ public class Hd2Locomotion : MonoBehaviour
         verticalVelocity = 0f;
         fallTime = 0f;
         return true;
-    }
-
-    bool DeckNear(Hd2Payload payload, Vector3 feet, out Vector3 stand)
-    {
-        if (payload.DeckUnder(feet, feet.y, 1.75f, out stand))
-            return true;
-
-        const float reach = 0.5f;
-        for (int i = 0; i < 4; i++)
-        {
-            float angle = i * Mathf.PI * 0.5f;
-            Vector3 sample = feet + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * reach;
-            if (payload.DeckUnder(sample, feet.y, 1.75f, out stand))
-                return true;
-        }
-
-        return false;
     }
 
     public bool HitsShield(Hd2Payload cart)
