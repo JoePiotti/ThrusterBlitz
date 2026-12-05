@@ -2894,10 +2894,32 @@ public class Hd2Locomotion : MonoBehaviour
             return false;
         }
 
+        if (GrindHitsShield(next))
+        {
+            // An enemy base shield across the rail: stop short of it, standing on the rail,
+            // free to walk off (as thrusting into the base is refused).
+            grinding = false;
+            grindRail = null;
+            grindBoostUntil = -1f;
+            verticalVelocity = 0f;
+            return false;
+        }
+
         grindDistance = next;
         transform.position = grindRail.PointAlong(next);
         verticalVelocity = 0f;
         return true;
+    }
+
+    // True when this grind step, plus the body's reach ahead, would cross a spawn shield
+    // that does not let this body through. Checked at chest height, like a thrust.
+    bool GrindHitsShield(float next)
+    {
+        Vector3 from = grindRail.PointAlong(grindDistance) + Vector3.up * 0.9f;
+        Vector3 ahead = grindRail.PointAlong(next)
+            + grindRail.PlanarTangent(next) * grindSign * (Mathf.Max(0.05f, bodyRadius) + 0.1f)
+            + Vector3.up * 0.9f;
+        return Hd2SpawnField.Blocks(this, from, ahead);
     }
 
     float CurrentSpeed()

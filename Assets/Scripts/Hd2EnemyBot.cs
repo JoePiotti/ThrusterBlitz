@@ -4050,7 +4050,16 @@ public class Hd2EnemyBot : MonoBehaviour
         if (cart != null && grindSign >= 0f && CatchCart(cart))
             return;
 
-        grindDistance += grindSign * MoveAt(GrindSpeed) * Time.deltaTime;
+        float step = grindSign * MoveAt(GrindSpeed) * Time.deltaTime;
+        float reach = Mathf.Clamp(grindDistance + step + grindSign * 0.4f, 0f, grindRail.length);
+        if (Hd2SpawnField.Blocks(this, transform.position + Vector3.up * 0.9f, grindRail.PointAlong(reach) + Vector3.up * 0.9f))
+        {
+            // An enemy base shield across the rail: stop short of it, as a blitz into it is refused.
+            DismountRail();
+            return;
+        }
+
+        grindDistance += step;
         bool ended = grindSign > 0f ? grindDistance >= grindRail.length - 0.3f : grindDistance <= 0.3f;
         grindDistance = Mathf.Clamp(grindDistance, 0f, grindRail.length);
         if (body != null)
