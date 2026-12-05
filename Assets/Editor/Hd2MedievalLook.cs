@@ -1,0 +1,667 @@
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.ProBuilder;
+
+/// <summary>
+/// Tools > HD2 > Apply Storybook Medieval Look (open scene).
+/// Skins the Payload Race map face by face, for what each face is and where it sits:
+///   floor      - a meadow over the whole ground, grass blades from a detail map
+///   track      - cobbled roads and ramps, stone edging on the sides
+///   castle     - coursed stone walls, flagstone tops and walkways, stone merlons, and a
+///                team-coloured heraldic band on each tower ring
+///   ramparts   - the tall map, tunnel and base walls: plinth, courses, arrow slits,
+///                corbels and battlements, with a team banner every 12 m
+///   houses     - timber framing on cream plaster (one storey every 3.4 m), plank floors,
+///                beams on the slab edges, team-coloured shingle roofs
+///   shack      - upright boards with a team roof
+///   platforms  - plank decks and ramps, beam edges, board or stone sides
+///   centre     - neutral stone supports
+/// Tools > HD2 > Add Storybook Medieval Decor adds team flags on the keeps and pennants on
+/// the tower merlons (no colliders).
+/// Team colour comes from the Blue Side / Red Side parent, so run it after mirroring; each
+/// side is laid out in world space, so nothing reads backwards on the mirrored side.
+/// Rails, carts, shields, signs, pickups, water and lava keep their look. Undo works.
+/// Textures and materials: Assets/Materials/MedievalLook (Tools/medieval_look/gen.py).
+/// </summary>
+static class Hd2MedievalLook
+{
+    const string Folder = "Assets/Materials/MedievalLook/";
+
+    enum Map
+    {
+        Keep,
+        Fit,    // the whole (coplanar) face shows the whole texture
+        Bands,  // u repeats in whole tiles along the face, v spans it bottom to top
+        World   // world-anchored tiles: walls use height above the ground for v, so
+                // courses, storeys and battlements line up across separate objects
+    }
+
+    struct Pick
+    {
+        public string material;
+        public Map map;
+        public float tileU;
+        public float tileV;
+
+        public Pick(string material, Map map, float tileU = 1f, float tileV = 1f)
+        {
+            this.material = material;
+            this.map = map;
+            this.tileU = tileU;
+            this.tileV = tileV;
+        }
+    }
+
+    struct FaceInfo
+    {
+        public Vector3 normal;
+        public float area;
+        public float minY;
+        public float height;
+        public Vector3 center;
+    }
+
+    static readonly Pick KeepFace = new Pick(null, Map.Keep);
+
+    // World tiles are counted from the mirror plane, so the two sides match and a 12 m
+    // rampart bay (one banner each) ends exactly where Blue Side's walls meet Red Side's.
+    static Vector3 origin;
+
+    static Pick Stone => new Pick("CastleStone", Map.World, 3f, 3f);
+    static Pick Flags => new Pick("Flagstone", Map.World, 3f, 3f);
+    static Pick Planks => new Pick("Planks", Map.World, 2f, 2f);
+    static Pick Boards => new Pick("Boards", Map.World, 2f, 2f);
+    static Pick Beam => new Pick("Beam", Map.Bands, 2f);
+
+    [MenuItem("Tools/HD2/Apply Storybook Medieval Look (open scene)")]
+    static void Apply()
+    {
+        var meshes = Object.FindObjectsByType<ProBuilderMesh>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        float floorY = FloorHeight(meshes);
+        Transform plane = FindMirrorPlane();
+        origin = plane != null ? plane.position : Vector3.zero;
+        var materials = new Dictionary<string, Material>();
+        var missing = new HashSet<string>();
+        int styled = 0;
+        foreach (var pb in meshes)
+        {
+            if (EditorUtility.IsPersistent(pb))
+                continue;
+            string role = RoleOf(pb.transform);
+            var renderer = pb.GetComponent<MeshRenderer>();
+            if (role == null || renderer == null)
+                continue;
+
+            Undo.RegisterCompleteObjectUndo(new Object[] { pb, renderer }, "Storybook Medieval look");
+            Style(pb, renderer, role, TeamOf(pb.transform), floorY, materials, missing);
+            EditorUtility.SetDirty(pb);
+            EditorUtility.SetDirty(renderer);
+            EditorSceneManager.MarkSceneDirty(pb.gameObject.scene);
+            styled++;
+        }
+
+        if (missing.Count > 0)
+            Debug.LogWarning("Medieval look: missing materials in " + Folder + ": " + string.Join(", ", missing));
+        Debug.Log("Medieval look: styled " + styled + " objects (ground at y=" + floorY.ToString("F2") + "). Save the scene to keep it.");
+    }
+
+    // ---------------------------------------------------------------- decor
+    // Flags on each keep and pennants on the tower merlons, under "<side>/Medieval Decor".
+    // Decoration only: no colliders, no shadows from the cloth, nothing gameplay sees.
+    [MenuItem("Tools/HD2/Add Storybook Medieval Decor (open scene)")]
+    static void AddDecor()
+    {
+        Mesh flag = ClothMesh("MV_FlagMesh", false);
+        Mesh pennant = ClothMesh("MV_PennantMesh", true);
+        Material pole = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Beam.mat");
+        Transform plane = FindMirrorPlane();
+        float midX = plane != null ? plane.position.x : 0f;
+        int made = 0;
+        foreach (string side in new[] { "Blue", "Red" })
+        {
+            Transform root = null;
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (t.name == side + " Side" && Under(t, "map") && !EditorUtility.IsPersistent(t))
+                    root = t;
+            }
+
+            if (root == null)
+                continue;
+            Transform old = root.Find("Medieval Decor");
+            if (old != null)
+                Undo.DestroyObjectImmediate(old.gameObject);
+            var decor = new GameObject("Medieval Decor").transform;
+            Undo.RegisterCreatedObjectUndo(decor.gameObject, "Medieval decor");
+            decor.SetParent(root, false);
+            Material cloth = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Flag" + side + ".mat");
+
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Transform t = r.transform;
+                Bounds b = r.bounds;
+                float toward = Mathf.Sign(midX - b.center.x);
+                if (t.name == "keep" && Under(t, "Castle"))
+                {
+                    Place(decor, "Keep Flag", new Vector3(b.center.x, b.max.y, b.center.z), 6.5f, 0.09f, 2.6f, toward, flag, cloth, pole);
+                    made++;
+                }
+                else if (t.name.StartsWith("Cube") && t.parent != null && t.parent.name.StartsWith("Octo Tower"))
+                {
+                    Place(decor, "Pennant", new Vector3(b.center.x, b.max.y, b.center.z), 2.2f, 0.04f, 1.1f, toward, pennant, cloth, pole);
+                    made++;
+                }
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        Debug.Log("Medieval decor: placed " + made + " flags and pennants. Save the scene to keep them.");
+    }
+
+    static void Place(Transform parent, string name, Vector3 foot, float height, float radius, float clothLength,
+        float toward, Mesh clothMesh, Material cloth, Material poleMat)
+    {
+        var holder = new GameObject(name).transform;
+        holder.SetParent(parent, false);
+        holder.position = foot;
+        holder.rotation = Quaternion.LookRotation(new Vector3(0f, 0f, 1f)) * Quaternion.Euler(0f, toward > 0f ? 0f : 180f, 0f);
+        Vector3 s = holder.lossyScale;
+        holder.localScale = new Vector3(1f / s.x, 1f / s.y, 1f / s.z);
+
+        var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        pole.name = "Pole";
+        Object.DestroyImmediate(pole.GetComponent<Collider>());
+        pole.transform.SetParent(holder, false);
+        pole.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
+        pole.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
+        pole.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
+
+        var knob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        knob.name = "Finial";
+        Object.DestroyImmediate(knob.GetComponent<Collider>());
+        knob.transform.SetParent(holder, false);
+        knob.transform.localPosition = new Vector3(0f, height + radius * 1.5f, 0f);
+        knob.transform.localScale = Vector3.one * radius * 4f;
+        knob.GetComponent<MeshRenderer>().sharedMaterial = cloth;
+
+        var flag = new GameObject("Cloth", typeof(MeshFilter), typeof(MeshRenderer));
+        flag.transform.SetParent(holder, false);
+        flag.transform.localPosition = new Vector3(radius, height - clothLength * 0.5f - radius * 2f, 0f);
+        flag.transform.localScale = Vector3.one * clothLength;
+        flag.GetComponent<MeshFilter>().sharedMesh = clothMesh;
+        var mr = flag.GetComponent<MeshRenderer>();
+        mr.sharedMaterial = cloth;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // A rippled strip 1 long (+x) by 0.5 high, hoisted at x = 0; the pennant tapers to a point.
+    static Mesh ClothMesh(string name, bool taper)
+    {
+        string path = Folder + name + ".asset";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        bool created = mesh == null;
+        if (created)
+            mesh = new Mesh { name = name };
+        const int nx = 12, ny = 3;
+        var verts = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var tris = new List<int>();
+        for (int j = 0; j <= ny; j++)
+        {
+            for (int i = 0; i <= nx; i++)
+            {
+                float u = i / (float)nx, v = j / (float)ny;
+                float half = taper ? 0.25f * (1f - u) : 0.25f;
+                float y = (v - 0.5f) * 2f * half - u * 0.06f;
+                float z = Mathf.Sin(u * Mathf.PI * 2.2f) * 0.07f * u;
+                verts.Add(new Vector3(u, y, z));
+                uvs.Add(new Vector2(u, taper ? 0.5f + (v - 0.5f) * (1f - u) : v));
+            }
+        }
+
+        for (int j = 0; j < ny; j++)
+        {
+            for (int i = 0; i < nx; i++)
+            {
+                int a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+                tris.AddRange(new[] { a, c, b, b, c, d });
+            }
+        }
+
+        mesh.Clear();
+        mesh.SetVertices(verts);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        if (created)
+            AssetDatabase.CreateAsset(mesh, path);
+        else
+            EditorUtility.SetDirty(mesh);
+        AssetDatabase.SaveAssets();
+        return mesh;
+    }
+
+    // ---------------------------------------------------------------- roles
+    static bool Under(Transform t, string name)
+    {
+        for (Transform p = t.parent; p != null; p = p.parent)
+        {
+            if (p.name == name)
+                return true;
+        }
+
+        return false;
+    }
+
+    static string RoleOf(Transform t)
+    {
+        if (!Under(t, "map") || t.name.Contains("Payload") || Under(t, "Pickups"))
+            return null;
+        for (Transform p = t.parent; p != null; p = p.parent)
+        {
+            if (p.name.Contains("Payload"))
+                return null;
+        }
+
+        string n = t.name;
+        string parent = t.parent != null ? t.parent.name : "";
+        if (n == "Floor")
+            return "floor";
+        if (parent == "Track" || n.StartsWith("Track"))
+            return "track";
+        if (n == "Map wall" || n.StartsWith("Tunnel wall") || n.StartsWith("tunnel wall") || n == "Base")
+            return "rampart";
+        if (parent == "Half House")
+            return "roof";
+        if (n == "Half House")
+            return "house";
+        if (n == "Shack")
+            return "shack";
+        if (n == "Weapons Platform" || n == "Defense Platform")
+            return "deck";
+        if (n == "platform")
+            return "pier";
+        if (parent == "Center" && n.StartsWith("Support"))
+            return "pillar";
+        if (n.StartsWith("Pipe") && parent.StartsWith("Octo Tower"))
+            return "band";
+        if (n.StartsWith("Cube") && parent.StartsWith("Octo Tower"))
+            return "merlon";
+        if (Under(t, "Castle") || n == "Castle")
+        {
+            if (n.StartsWith("water") || n.StartsWith("lava") || n.StartsWith("TB Sign"))
+                return null;
+            return "castle";
+        }
+
+        return null;
+    }
+
+    static string TeamOf(Transform t)
+    {
+        for (Transform p = t; p != null; p = p.parent)
+        {
+            if (p.name == "Red Side")
+                return "Red";
+            if (p.name == "Blue Side")
+                return "Blue";
+        }
+
+        return null;
+    }
+
+    static Pick Choose(string role, string team, FaceInfo f)
+    {
+        float ny = f.normal.y;
+        bool up = ny > 0.3f;
+        bool down = ny < -0.3f;
+        bool vertical = !up && !down;
+        string side = team ?? "Blue";
+        if (f.area < 0.0001f)
+            return Stone;
+
+        switch (role)
+        {
+            case "floor":
+                return up ? new Pick("Meadow", Map.Fit) : KeepFace;
+
+            case "track":
+                if (up)
+                    return new Pick("Cobble", Map.World, 2.5f, 2.5f);
+                return down ? Flags : Stone;
+
+            case "castle":
+            case "pillar":
+                return up ? Flags : Stone;
+
+            case "merlon":
+                return Stone;
+
+            case "band":
+                return vertical ? new Pick("Band" + side, Map.Bands, 2f) : Flags;
+
+            case "rampart":
+                if (vertical)
+                    return team == null ? Stone : new Pick("Rampart" + team, Map.World, 12f, 24.4f);
+                return up ? Flags : Stone;
+
+            case "house":
+                if (vertical)
+                    return f.height <= 0.8f ? Beam : new Pick("TimberPlaster", Map.World, 3f, 3.4f);
+                return Planks;
+
+            case "roof":
+                if (up)
+                    return new Pick("Roof" + side, Map.World, 1.5f, 1.5f);
+                return vertical ? Beam : Planks;
+
+            case "shack":
+                if (up && f.minY > 1.5f)
+                    return new Pick("Roof" + side, Map.World, 1.5f, 1.5f);
+                if (vertical)
+                    return f.height <= 0.5f ? Beam : Boards;
+                return Planks;
+
+            case "deck":
+            case "pier":
+                if (up)
+                    return Planks;
+                if (down)
+                    return Boards;
+                if (f.height <= 0.8f)
+                    return Beam;
+                return role == "pier" ? Stone : Boards;
+        }
+
+        return KeepFace;
+    }
+
+    // ---------------------------------------------------------------- styling
+    static float FloorHeight(ProBuilderMesh[] meshes)
+    {
+        foreach (var pb in meshes)
+        {
+            if (pb.name != "Floor" || !Under(pb.transform, "map"))
+                continue;
+            Vector3[] world = World(pb);
+            float best = 0f, y = 0f;
+            foreach (var face in pb.faces)
+            {
+                FaceInfo f = Measure(face, world, Mirrored(pb.transform));
+                if (f.normal.y > 0.9f && f.area > best)
+                {
+                    best = f.area;
+                    y = f.center.y;
+                }
+            }
+
+            return y;
+        }
+
+        return 0f;
+    }
+
+    static Transform FindMirrorPlane()
+    {
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (t.name == "MirrorPlane" && !EditorUtility.IsPersistent(t))
+                return t;
+        }
+
+        return null;
+    }
+
+    static bool Mirrored(Transform t)
+    {
+        return t.localToWorldMatrix.determinant < 0f;
+    }
+
+    static Vector3[] World(ProBuilderMesh pb)
+    {
+        IList<Vector3> local = pb.positions;
+        var world = new Vector3[local.Count];
+        for (int i = 0; i < local.Count; i++)
+            world[i] = pb.transform.TransformPoint(local[i]);
+        return world;
+    }
+
+    static void Style(ProBuilderMesh pb, MeshRenderer renderer, string role, string team, float floorY,
+        Dictionary<string, Material> cache, HashSet<string> missing)
+    {
+        Vector3[] world = World(pb);
+        bool mirrored = Mirrored(pb.transform);
+        var uvs = new Vector2[world.Length];
+        IList<Vector2> old = pb.textures;
+        if (old != null && old.Count == uvs.Length)
+            old.CopyTo(uvs, 0);
+
+        Material[] oldMaterials = renderer.sharedMaterials;
+        IList<Face> faces = pb.faces;
+        var infos = new FaceInfo[faces.Count];
+        var picks = new Pick[faces.Count];
+        var mats = new Material[faces.Count];
+        for (int i = 0; i < faces.Count; i++)
+        {
+            infos[i] = Measure(faces[i], world, mirrored);
+            picks[i] = Choose(role, team, infos[i]);
+            if (picks[i].map != Map.Keep)
+            {
+                mats[i] = Load(picks[i].material, cache, missing);
+                if (mats[i] == null)
+                    picks[i] = KeepFace;
+            }
+
+            if (picks[i].map == Map.Keep && oldMaterials.Length > 0)
+                mats[i] = oldMaterials[Mathf.Clamp(faces[i].submeshIndex, 0, oldMaterials.Length - 1)];
+        }
+
+        // Fit and Bands faces that share a plane and a material and touch are laid out as one
+        // surface, so a run of tiles carries across them. World faces need no grouping.
+        var ext = new Vector4[faces.Count];
+        var keys = new string[faces.Count];
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (picks[i].map == Map.Keep)
+                continue;
+            Axes(infos[i], out Vector3 a, out Vector3 b);
+            Vector3 n = infos[i].normal;
+            keys[i] = string.Format("{0}|{1}|{2:F1},{3:F1},{4:F1}|{5:F1}", picks[i].material, picks[i].map,
+                n.x, n.y, n.z, Vector3.Dot(n, infos[i].center));
+            var e = new Vector4(float.MaxValue, float.MinValue, float.MaxValue, float.MinValue);
+            foreach (int v in faces[i].distinctIndexes)
+            {
+                float pa = Vector3.Dot(world[v], a), pbv = Vector3.Dot(world[v], b);
+                e.x = Mathf.Min(e.x, pa);
+                e.y = Mathf.Max(e.y, pa);
+                e.z = Mathf.Min(e.z, pbv);
+                e.w = Mathf.Max(e.w, pbv);
+            }
+
+            ext[i] = e;
+        }
+
+        var parent = new int[faces.Count];
+        for (int i = 0; i < faces.Count; i++)
+            parent[i] = i;
+        const float touch = 0.05f;
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (keys[i] == null || picks[i].map == Map.World)
+                continue;
+            for (int j = i + 1; j < faces.Count; j++)
+            {
+                if (keys[j] != keys[i])
+                    continue;
+                bool overlapA = ext[i].x <= ext[j].y + touch && ext[j].x <= ext[i].y + touch;
+                bool overlapB = ext[i].z <= ext[j].w + touch && ext[j].z <= ext[i].w + touch;
+                if (overlapA && overlapB)
+                    parent[Find(parent, i)] = Find(parent, j);
+            }
+        }
+
+        var groupExt = new Dictionary<int, Vector4>();
+        for (int i = 0; i < faces.Count; i++)
+        {
+            if (keys[i] == null)
+                continue;
+            int root = Find(parent, i);
+            groupExt[root] = groupExt.TryGetValue(root, out Vector4 g)
+                ? new Vector4(Mathf.Min(g.x, ext[i].x), Mathf.Max(g.y, ext[i].y), Mathf.Min(g.z, ext[i].z), Mathf.Max(g.w, ext[i].w))
+                : ext[i];
+        }
+
+        var used = new List<Material>();
+        for (int i = 0; i < faces.Count; i++)
+        {
+            Face face = faces[i];
+            if (picks[i].map != Map.Keep)
+            {
+                Lay(face, world, uvs, infos[i], picks[i], groupExt[Find(parent, i)], floorY);
+                face.manualUV = true;
+            }
+
+            int index = used.IndexOf(mats[i]);
+            if (index < 0)
+            {
+                used.Add(mats[i]);
+                index = used.Count - 1;
+            }
+
+            face.submeshIndex = index;
+        }
+
+        renderer.sharedMaterials = used.ToArray();
+        pb.textures = uvs;
+        pb.ToMesh();
+        pb.Refresh();
+    }
+
+    static int Find(int[] parent, int i)
+    {
+        while (parent[i] != i)
+        {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+
+        return i;
+    }
+
+    static Material Load(string name, Dictionary<string, Material> cache, HashSet<string> missing)
+    {
+        if (cache.TryGetValue(name, out Material m))
+            return m;
+        m = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_" + name + ".mat");
+        if (m == null)
+            missing.Add(name);
+        cache[name] = m;
+        return m;
+    }
+
+    static FaceInfo Measure(Face face, Vector3[] world, bool mirrored)
+    {
+        var info = new FaceInfo();
+        Vector3 sum = Vector3.zero;
+        float area = 0f;
+        var tris = face.indexes;
+        for (int i = 0; i + 2 < tris.Count; i += 3)
+        {
+            Vector3 a = world[tris[i]], b = world[tris[i + 1]], c = world[tris[i + 2]];
+            Vector3 cross = Vector3.Cross(b - a, c - a);
+            sum += cross;
+            area += cross.magnitude * 0.5f;
+        }
+
+        // A mirrored transform flips the winding in world space; the face still faces out.
+        if (mirrored)
+            sum = -sum;
+        info.normal = sum.sqrMagnitude > 1e-10f ? sum.normalized : Vector3.up;
+        info.area = area;
+        float minY = float.MaxValue, maxY = float.MinValue;
+        Vector3 center = Vector3.zero;
+        var verts = face.distinctIndexes;
+        foreach (int i in verts)
+        {
+            minY = Mathf.Min(minY, world[i].y);
+            maxY = Mathf.Max(maxY, world[i].y);
+            center += world[i];
+        }
+
+        info.center = verts.Count > 0 ? center / verts.Count : Vector3.zero;
+        info.minY = minY;
+        info.height = maxY - minY;
+        return info;
+    }
+
+    // Horizontal direction that runs to the right when you look straight at the face.
+    static Vector3 Tangent(Vector3 normal)
+    {
+        Vector3 t = Vector3.Cross(normal, Vector3.up);
+        if (t.sqrMagnitude < 1e-6f)
+            return Vector3.right;
+        return t.normalized;
+    }
+
+    // Two axes on the face (in metres): a runs "right", b runs "up" the texture.
+    static void Axes(FaceInfo info, out Vector3 a, out Vector3 b)
+    {
+        Vector3 n = info.normal;
+        if (Mathf.Abs(n.y) <= 0.3f)
+        {
+            a = Tangent(n);
+            b = Vector3.up;
+        }
+        else if (Mathf.Abs(n.y) < 0.97f)
+        {
+            // Slopes: a runs across, b runs up (or down) the slope.
+            Vector3 flat = new Vector3(n.x, 0f, n.z).normalized;
+            a = Vector3.Cross(Vector3.up, flat).normalized;
+            b = Vector3.Cross(n, a).normalized;
+            if (b.y < 0f)
+                b = -b;
+        }
+        else
+        {
+            // Floors, tops and ceilings: world X right, world Z up (seen from above).
+            a = n.y < 0f ? Vector3.left : Vector3.right;
+            b = Vector3.forward;
+        }
+    }
+
+    static void Lay(Face face, Vector3[] world, Vector2[] uvs, FaceInfo info, Pick pick, Vector4 ext, float floorY)
+    {
+        Axes(info, out Vector3 a, out Vector3 b);
+        bool vertical = Mathf.Abs(info.normal.y) <= 0.3f;
+        float minA = ext.x, minB = ext.z;
+        float spanA = Mathf.Max(1e-4f, ext.y - ext.x);
+        float spanB = Mathf.Max(1e-4f, ext.w - ext.z);
+        float tilesA = Mathf.Max(1f, Mathf.Round(spanA / pick.tileU));
+        foreach (int i in face.distinctIndexes)
+        {
+            Vector3 p = world[i];
+            float pa = Vector3.Dot(p, a), pb = Vector3.Dot(p, b);
+            Vector2 uv;
+            switch (pick.map)
+            {
+                case Map.Fit:
+                    uv = new Vector2((pa - minA) / spanA, (pb - minB) / spanB);
+                    break;
+                case Map.Bands:
+                    uv = new Vector2((pa - minA) / spanA * tilesA, (pb - minB) / spanB);
+                    break;
+                default:
+                    pa = Vector3.Dot(p - origin, a);
+                    pb = vertical ? p.y - floorY : Vector3.Dot(p - origin, b);
+                    uv = new Vector2(pa / pick.tileU, pb / pick.tileV);
+                    break;
+            }
+
+            uvs[i] = uv;
+        }
+    }
+}
