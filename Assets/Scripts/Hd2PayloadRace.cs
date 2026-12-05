@@ -45,6 +45,7 @@ public class Hd2PayloadRace : MonoBehaviour
     AudioClip countdownClip;
     AudioClip buzzer;
     float matchEndsAt;
+    bool warned;
     Hd2Text banner;
     bool gatesOpen;
     float gatesOpenAt;
@@ -170,7 +171,10 @@ public class Hd2PayloadRace : MonoBehaviour
         if (Decided)
             return;
         if (gatesOpen)
+        {
             TimeLeft = Mathf.Max(0f, matchEndsAt - Time.time);
+            warned = Hd2TimeWarning.Tick(warned, TimeLeft);
+        }
 
         Hd2Payload blueCart = Hd2Payload.ForTeam(Hd2Team.Blue);
         Hd2Payload redCart = Hd2Payload.ForTeam(Hd2Team.Red);

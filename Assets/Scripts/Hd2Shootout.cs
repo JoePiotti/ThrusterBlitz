@@ -47,6 +47,7 @@ public class Hd2Shootout : MonoBehaviour
     bool gatesOpen;
     float gatesOpenAt;
     float matchEndsAt;
+    bool warned;
     bool bannerPending;
     Hd2Team bannerWinner;
 
@@ -147,7 +148,10 @@ public class Hd2Shootout : MonoBehaviour
                 FinishByClock();
             }
             else
+            {
                 PumpLead();
+                warned = Hd2TimeWarning.Tick(warned, TimeLeft);
+            }
         }
 
         if (!gatesOpen && Time.time >= gatesOpenAt)
@@ -217,6 +221,8 @@ public class Hd2Shootout : MonoBehaviour
         {
             TimeLeft = match.SecondsLeft;
             PumpLead();
+            if (match.Phase == NetLive)
+                warned = Hd2TimeWarning.Tick(warned, TimeLeft);
             if (match.Phase == NetOver)
                 End((Hd2Team)match.Winner);
         }
