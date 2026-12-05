@@ -101,7 +101,7 @@ public static class Hd2MirrorSides
             Place(originals[i], copies[i], reflect, true);
 
         // 4. Blue becomes Red.
-        int renamed = 0, teams = 0, materials = 0, rails = 0;
+        int renamed = 0, teams = 0, materials = 0, rails = 0, lava = 0;
         var made = new List<string>();
         var redFor = new Dictionary<Material, Material>();
         for (int i = 0; i < copies.Count; i++)
@@ -112,6 +112,7 @@ public static class Hd2MirrorSides
                 teams += SwapTeams(t.gameObject);
                 materials += SwapMaterials(t.gameObject, redFor, made);
                 rails += RedRail(t.gameObject);
+                lava += WaterToLava(t.gameObject);
             }
         }
 
@@ -121,7 +122,7 @@ public static class Hd2MirrorSides
         EditorSceneManager.MarkSceneDirty(red.gameObject.scene);
         Undo.CollapseUndoOperations(group);
         Selection.objects = selection;
-        Debug.Log($"Mirror sides: {copies.Count} objects mirrored into Red Side; {renamed} renamed, {teams} team fields, {materials} material slots and {rails} rails switched to red."
+        Debug.Log($"Mirror sides: {copies.Count} objects mirrored into Red Side; {renamed} renamed, {teams} team fields, {materials} material slots and {rails} rails switched to red, {lava} water to lava."
             + (made.Count > 0 ? " New red materials made: " + string.Join(", ", made) + "." : "")
             + (rebuilt > 0 ? $" Rebuilt {rebuilt} missing Blue Side meshes." : "")
             + (restored > 0 ? $" Kept {restored} Red Side colors." : ""));
@@ -390,6 +391,31 @@ public static class Hd2MirrorSides
         rail.color = new Color(c.b, c.g, c.r, c.a);
         rail.SendMessage("OnValidate", SendMessageOptions.DontRequireReceiver); // repaint the beam
         EditorUtility.SetDirty(rail);
+        return 1;
+    }
+
+    // Blue Side's water is lava on Red Side: the kill volume becomes Hd2Lava (embers and smoke
+    // instead of a splash), the surface takes the Lava material, and "water" in the name becomes "lava".
+    static int WaterToLava(GameObject go)
+    {
+        var water = go.GetComponent<Hd2Water>();
+        if (water == null || water is Hd2Lava)
+            return 0;
+        Undo.DestroyObjectImmediate(water);
+        Undo.AddComponent<Hd2Lava>(go);
+        var renderer = go.GetComponent<Renderer>();
+        var lava = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Lava.mat");
+        if (renderer != null && lava != null)
+        {
+            Undo.RecordObject(renderer, "Mirror sides");
+            var slots = renderer.sharedMaterials;
+            for (int i = 0; i < slots.Length; i++)
+                slots[i] = lava;
+            renderer.sharedMaterials = slots;
+        }
+
+        Undo.RecordObject(go, "Mirror sides");
+        go.name = go.name.Replace("Water", "Lava").Replace("water", "lava").Replace("WATER", "LAVA");
         return 1;
     }
 
