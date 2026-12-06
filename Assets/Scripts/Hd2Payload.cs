@@ -797,7 +797,13 @@ public class Hd2Payload : MonoBehaviour
                 continue;
             Vector3 offset = rider.position - lastPosition;
             rider.position = transform.position + delta * offset;
-            rider.rotation = delta * rider.rotation;
+
+            // Turn with the cart but stay upright: only the yaw is passed on, never the pitch
+            // or roll of a cart on a slope (that leaned riders over once the cart levelled off).
+            Vector3 forward = delta * rider.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude > 0.0001f)
+                rider.rotation = Quaternion.LookRotation(forward, Vector3.up);
         }
     }
 
