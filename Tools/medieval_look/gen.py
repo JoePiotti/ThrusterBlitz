@@ -9,7 +9,7 @@ Every texture is made for one kind of face, laid out by Hd2MedievalLook (editor 
   height  - u repeats along the wall in world metres, v follows world height from the
             ground (ramparts span the full 24 m wall; timber framing repeats per storey)
   fit     - the whole face shows the whole texture (the meadow floor)
-Outputs <Name>_Albedo / _Normal PNGs into ./out.  Run: python gen.py && python build_assets.py
+Outputs <Name>_Albedo / _Normal PNGs into ./out.  Run: python gen.py && python finish.py && python build_assets.py
 """
 import os
 import numpy as np

@@ -18,7 +18,7 @@ using UnityEngine.ProBuilder;
 ///   shack      - upright boards with a team roof
 ///   platforms  - plank decks and ramps, beam edges, board or stone sides
 ///   supports   - neutral stone pillars (centre and track supports)
-/// Tools > HD2 > Add Storybook Medieval Decor adds team flags on the keeps and pennants on
+/// Tools > HD2 > Add Storybook Medieval Decor adds the FINISH banner over the track ends, team flags on the keeps and pennants on
 /// the tower merlons (no colliders).
 /// Team colour comes from the Blue Side / Red Side parent, so run it after mirroring; each
 /// side is laid out in world space, so nothing reads backwards on the mirrored side.
@@ -156,8 +156,187 @@ static class Hd2MedievalLook
             }
         }
 
+        bool banner = FinishBanner(pennant, pole);
         EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
-        Debug.Log("Medieval decor: placed " + made + " flags and pennants. Save the scene to keep them.");
+        Debug.Log("Medieval decor: placed " + made + " flags and pennants" + (banner ? " and the finish banner" : "") +
+            ". Save the scene to keep them.");
+    }
+
+    // ---------------------------------------------------------------- finish banner
+    const int FinishPoints = 14;      // hanging points, as POINTS in Tools/medieval_look/finish.py
+    const float FinishTeeth = 0.18f;  // share of each texture half taken by the points (TEETH)
+    const float FinishWidth = 11.4f, FinishBody = 2.2f, FinishTop = 6.0f, FinishBack = 5.5f, FinishPostGap = 0.9f;
+
+    // A FINISH banner across both payload tracks a few metres before they end, hung from a
+    // crossbar on two posts, each topped with its team's pennant. Lives under map/Finish Banner.
+    static bool FinishBanner(Mesh pennant, Material poleMat)
+    {
+        Transform map = null;
+        var ends = new List<Vector3>();
+        var dirs = new List<Vector3>();
+        foreach (var rail in Object.FindObjectsByType<Hd2GrindRail>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (rail.name != "Spline Payload" || !Under(rail.transform, "map") || rail.length < 2f)
+                continue;
+            for (map = rail.transform; map.name != "map"; map = map.parent) { }
+            Vector3 end = rail.PointAlong(rail.length);
+            ends.Add(end);
+            dirs.Add(end - rail.PointAlong(rail.length - 1f));
+        }
+
+        if (ends.Count != 2 || map == null)
+        {
+            Debug.LogWarning("Medieval decor: expected two 'Spline Payload' rails under map, found " + ends.Count + "; no finish banner.");
+            return false;
+        }
+
+        Transform old = map.Find("Finish Banner");
+        if (old != null)
+            Undo.DestroyObjectImmediate(old.gameObject);
+
+        Vector3 dir = dirs[0] + dirs[1];
+        dir.y = 0f;
+        dir.Normalize();
+        Vector3 mid = (ends[0] + ends[1]) * 0.5f - dir * FinishBack;
+        float ground = mid.y;
+        if (Physics.Raycast(mid + Vector3.up * 20f, Vector3.down, out RaycastHit hit, 40f))
+            ground = hit.point.y;
+        mid.y = ground;
+
+        var root = new GameObject("Finish Banner").transform;
+        Undo.RegisterCreatedObjectUndo(root.gameObject, "Finish banner");
+        root.SetParent(map, false);
+        root.SetPositionAndRotation(mid, Quaternion.LookRotation(-dir, Vector3.up));
+        Vector3 s = root.lossyScale;
+        root.localScale = new Vector3(1f / s.x, 1f / s.y, 1f / s.z);
+
+        float half = FinishWidth * 0.5f + FinishPostGap;
+        foreach (float sx in new[] { -1f, 1f })
+        {
+            Vector3 foot = root.TransformPoint(new Vector3(sx * half, 0f, 0f));
+            // which team's track is on this side
+            int nearest = Vector3.Distance(foot, ends[0]) < Vector3.Distance(foot, ends[1]) ? 0 : 1;
+            string team = null;
+            foreach (var rail in Object.FindObjectsByType<Hd2GrindRail>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (rail.name == "Spline Payload" && rail.length >= 2f && (rail.PointAlong(rail.length) - ends[nearest]).sqrMagnitude < 0.01f)
+                    team = TeamOf(rail.transform);
+            }
+
+            var cloth = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Flag" + (team ?? "Blue") + ".mat");
+            Place(root, team + " Post", foot, FinishTop + 1.6f, 0.16f, 1.3f, sx, pennant, cloth, poleMat);
+            // Place points the pennant along world x; turn the post so it flies outward from the banner
+            Transform post = root.GetChild(root.childCount - 1);
+            post.rotation = Quaternion.LookRotation(Vector3.Cross(sx * root.right, Vector3.up), Vector3.up);
+        }
+
+        var bar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        bar.name = "Crossbar";
+        Object.DestroyImmediate(bar.GetComponent<Collider>());
+        bar.transform.SetParent(root, false);
+        bar.transform.localPosition = new Vector3(0f, FinishTop + 0.1f, 0f);
+        bar.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        bar.transform.localScale = new Vector3(0.2f, half, 0.2f);
+        bar.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
+
+        var cloth2 = new GameObject("Banner", typeof(MeshFilter), typeof(MeshRenderer));
+        cloth2.transform.SetParent(root, false);
+        cloth2.transform.localPosition = new Vector3(0f, FinishTop, 0f);
+        cloth2.GetComponent<MeshFilter>().sharedMesh = FinishMesh();
+        var mr = cloth2.GetComponent<MeshRenderer>();
+        mr.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Finish.mat");
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return true;
+    }
+
+    // The banner cloth, hung from y = 0 down, centred on x, front facing +z. Front and back are
+    // separate faces so the lettering reads the right way round from both sides: the front uses
+    // the top half of the texture, the back the bottom half.
+    static Mesh FinishMesh()
+    {
+        string path = Folder + "MV_FinishBannerMesh.asset";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        bool created = mesh == null;
+        if (created)
+            mesh = new Mesh { name = "MV_FinishBannerMesh" };
+
+        float teeth = FinishBody * FinishTeeth / (1f - FinishTeeth);
+        var verts = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var tris = new List<int>();
+        int nx = FinishPoints * 2, ny = 4;
+        foreach (bool front in new[] { true, false })
+        {
+            float v0 = front ? 0.5f : 0f;
+            Vector2 UV(float x, float vh)
+            {
+                float u = front ? 0.5f - x / FinishWidth : 0.5f + x / FinishWidth;
+                return new Vector2(u, v0 + vh * 0.5f);
+            }
+
+            Vector3 P(float x, float y)
+            {
+                float z = Mathf.Sin(x * 1.9f) * 0.05f + Mathf.Sin(x * 0.7f + 1f) * 0.04f;
+                return new Vector3(x, y, z * Mathf.Clamp01(-y / 0.6f)); // the hem ripples, the top stays on the bar
+            }
+
+            int start = verts.Count;
+            for (int j = 0; j <= ny; j++)
+            {
+                for (int i = 0; i <= nx; i++)
+                {
+                    float x = (i / (float)nx - 0.5f) * FinishWidth;
+                    float y = -FinishBody * j / ny;
+                    verts.Add(P(x, y));
+                    uvs.Add(UV(x, 1f - (1f - FinishTeeth) * j / ny));
+                }
+            }
+
+            for (int j = 0; j < ny; j++)
+            {
+                for (int i = 0; i < nx; i++)
+                {
+                    int a = start + j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+                    // a top-left, c below it; facing +z for the front, -z for the back
+                    if (front)
+                        tris.AddRange(new[] { a, c, b, b, c, d });
+                    else
+                        tris.AddRange(new[] { a, b, c, b, d, c });
+                }
+            }
+
+            for (int k = 0; k < FinishPoints; k++)
+            {
+                float xl = (k / (float)FinishPoints - 0.5f) * FinishWidth;
+                float xr = ((k + 1) / (float)FinishPoints - 0.5f) * FinishWidth;
+                float xm = (xl + xr) * 0.5f;
+                int t = verts.Count;
+                verts.Add(P(xl, -FinishBody));
+                uvs.Add(UV(xl, FinishTeeth));
+                verts.Add(P(xr, -FinishBody));
+                uvs.Add(UV(xr, FinishTeeth));
+                verts.Add(P(xm, -FinishBody - teeth));
+                uvs.Add(UV(xm, 0f));
+                if (front)
+                    tris.AddRange(new[] { t, t + 2, t + 1 });
+                else
+                    tris.AddRange(new[] { t, t + 1, t + 2 });
+            }
+        }
+
+        mesh.Clear();
+        mesh.SetVertices(verts);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        if (created)
+            AssetDatabase.CreateAsset(mesh, path);
+        else
+            EditorUtility.SetDirty(mesh);
+        AssetDatabase.SaveAssets();
+        return mesh;
     }
 
     static void Place(Transform parent, string name, Vector3 foot, float height, float radius, float clothLength,
