@@ -209,6 +209,7 @@ public class Hd2PayloadRace : MonoBehaviour
         }
 
         ShowBanner(winner);
+        Hd2FinishConfetti.Celebrate(winner);
         Debug.Log("Payload Race over: " + (winner == Hd2Team.None ? "draw" : winner + " wins") + ".");
     }
 

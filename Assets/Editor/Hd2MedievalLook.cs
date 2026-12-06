@@ -235,6 +235,8 @@ static class Hd2MedievalLook
                 Transform flagCloth = post.Find("Cloth");
                 Vector3 ls = flagCloth.localScale;
                 flagCloth.localScale = new Vector3(ls.x, ls.y, -Mathf.Abs(ls.z));
+                // and turn the finial (cloth-textured) so its gold band faces the same way
+                post.Find("Finial").localRotation = Quaternion.Euler(0f, 180f, 0f);
             }
         }
 
@@ -254,6 +256,11 @@ static class Hd2MedievalLook
         var mr = cloth2.GetComponent<MeshRenderer>();
         mr.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Finish.mat");
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        // the winning team's confetti falls from the banner (Hd2PayloadRace calls it)
+        var confetti = root.gameObject.AddComponent<Hd2FinishConfetti>();
+        confetti.width = FinishWidth;
+        confetti.height = FinishTop + 0.5f;
         return true;
     }
 
