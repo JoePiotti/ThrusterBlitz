@@ -48,7 +48,13 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
         {
             Renderer[] renderers = roots[r].GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
+            {
+                // Not the HUD on the player's camera: drawn a second time, its text sat at a
+                // different depth from HUD text made after death (YOU DIED), drawn once.
+                if (renderers[i].GetComponentInParent<Camera>(true) != null)
+                    continue;
                 renderers[i].renderingLayerMask |= CharacterLayer;
+            }
         }
     }
 
