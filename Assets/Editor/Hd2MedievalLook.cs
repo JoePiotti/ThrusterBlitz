@@ -34,6 +34,8 @@ static class Hd2MedievalLook
         Keep,
         Fit,    // the whole (coplanar) face shows the whole texture
         Bands,  // u repeats in whole tiles along the face, v spans it bottom to top
+        Bays,   // u repeats in whole tiles along the face (so a banner never straddles a
+                // corner), v is world height above the ground as in World
         World   // world-anchored tiles: walls use height above the ground for v, so
                 // courses, storeys and battlements line up across separate objects
     }
@@ -68,6 +70,8 @@ static class Hd2MedievalLook
     // World tiles are counted from the mirror plane, so the two sides match and a 12 m
     // rampart bay (one banner each) ends exactly where Blue Side's walls meet Red Side's.
     static Vector3 origin;
+
+    const float RampartMinWidth = 8f;
 
     static Pick Stone => new Pick("CastleStone", Map.World, 3f, 3f);
     static Pick Flags => new Pick("Flagstone", Map.World, 3f, 3f);
@@ -540,7 +544,13 @@ static class Hd2MedievalLook
 
             case "rampart":
                 if (vertical)
-                    return team == null ? Stone : new Pick("Rampart" + team, Map.World, 12f, 24.4f);
+                {
+                    // whole 12 m bays (one banner each) fitted to the wall, so no banner is cut by
+                    // a corner; a stretch too narrow for a banner is plain stone
+                    if (team == null || f.area / Mathf.Max(0.01f, f.height) < RampartMinWidth)
+                        return Stone;
+                    return new Pick("Rampart" + team, Map.Bays, 12f, 24.4f);
+                }
                 return up ? Flags : Stone;
 
             case "house":
@@ -847,6 +857,9 @@ static class Hd2MedievalLook
                     break;
                 case Map.Bands:
                     uv = new Vector2((pa - minA) / spanA * tilesA, (pb - minB) / spanB);
+                    break;
+                case Map.Bays:
+                    uv = new Vector2((pa - minA) / spanA * tilesA, (p.y - floorY) / pick.tileV);
                     break;
                 default:
                     pa = Vector3.Dot(p - origin, a);
