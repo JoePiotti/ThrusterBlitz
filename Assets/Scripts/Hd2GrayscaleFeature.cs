@@ -48,13 +48,7 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
         {
             Renderer[] renderers = roots[r].GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
-            {
-                // Not the HUD on the player's camera: drawn a second time, its text sat at a
-                // different depth from HUD text made after death (YOU DIED), drawn once.
-                if (renderers[i].GetComponentInParent<Camera>(true) != null)
-                    continue;
                 renderers[i].renderingLayerMask |= CharacterLayer;
-            }
         }
     }
 
@@ -83,7 +77,9 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
         public GrayscalePass(Material material)
         {
             this.material = material;
-            renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
+            // Before post-processing, where each eye's camera is still set up: drawn after it,
+            // the colored redraw came out at the wrong depth in the headset.
+            renderPassEvent = RenderPassEvent.AfterRenderingTransparents;
             requiresIntermediateTexture = true;
             ConfigureInput(ScriptableRenderPassInput.Depth);
         }
@@ -157,6 +153,19 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
     }
 
     GrayscalePass pass;
+    static readonly List<Renderer> hud = new List<Renderer>();
+
+    // The HUD hangs off the camera and stays in color too. Marked every frame, so text made
+    // after death (YOU DIED, the kill feed, round notes) is redrawn like the rest of it.
+    static void MarkHud(Camera camera)
+    {
+        if (camera == null)
+            return;
+        camera.GetComponentsInChildren(true, hud);
+        for (int i = 0; i < hud.Count; i++)
+            hud[i].renderingLayerMask |= CharacterLayer;
+        hud.Clear();
+    }
 
     public override void Create()
     {
@@ -170,6 +179,7 @@ public class Hd2GrayscaleFeature : ScriptableRendererFeature
             return;
         if (renderingData.cameraData.cameraType != CameraType.Game)
             return;
+        MarkHud(renderingData.cameraData.camera);
         renderer.EnqueuePass(pass);
     }
 }
