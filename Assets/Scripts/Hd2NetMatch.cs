@@ -27,6 +27,9 @@ public class Hd2NetMatch : NetworkBehaviour
     [Networked] public byte Blue { get; private set; }
     [Networked] TickTimer PhaseTimer { get; set; }
 
+    /// <summary>The server rolled Night Mode for this room, so every player sees the same sky.</summary>
+    [Networked] public NetworkBool Night { get; private set; }
+
     bool Ready => Object != null && Object.IsValid;
 
     /// <summary>Seconds left in the server's current phase.</summary>
@@ -50,6 +53,18 @@ public class Hd2NetMatch : NetworkBehaviour
     public override void Spawned()
     {
         Current = this;
+        if (Object.HasStateAuthority)
+            Night = Random.value < Hd2NightMode.Chance;
+    }
+
+    /// <summary>The server's Night Mode roll, once this game has the room's match state.</summary>
+    public static bool TryGetNight(out bool night)
+    {
+        night = false;
+        if (Current == null || !Current.Ready)
+            return false;
+        night = Current.Night;
+        return true;
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
