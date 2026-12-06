@@ -17,7 +17,7 @@ using UnityEngine.ProBuilder;
 ///                beams on the slab edges, team-coloured shingle roofs
 ///   shack      - upright boards with a team roof
 ///   platforms  - plank decks and ramps, beam edges, board or stone sides
-///   centre     - neutral stone supports
+///   supports   - neutral stone pillars (centre and track supports)
 /// Tools > HD2 > Add Storybook Medieval Decor adds team flags on the keeps and pennants on
 /// the tower merlons (no colliders).
 /// Team colour comes from the Blue Side / Red Side parent, so run it after mirroring; each
@@ -285,7 +285,7 @@ static class Hd2MedievalLook
             return "deck";
         if (n == "platform")
             return "pier";
-        if (parent == "Center" && n.StartsWith("Support"))
+        if (n.StartsWith("Support"))
             return "pillar";
         if (n.StartsWith("Pipe") && parent.StartsWith("Octo Tower"))
             return "band";
