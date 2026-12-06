@@ -228,6 +228,14 @@ static class Hd2MedievalLook
             // Place points the pennant along world x; turn the post so it flies outward from the banner
             Transform post = root.GetChild(root.childCount - 1);
             post.rotation = Quaternion.LookRotation(Vector3.Cross(sx * root.right, Vector3.up), Vector3.up);
+            // the cloth's printed face is its local -z; mirror it through its depth where that
+            // would face the wall, so both pennants show their print up the tracks
+            if (Vector3.Dot(-post.forward, root.forward) < 0f)
+            {
+                Transform flagCloth = post.Find("Cloth");
+                Vector3 ls = flagCloth.localScale;
+                flagCloth.localScale = new Vector3(ls.x, ls.y, -Mathf.Abs(ls.z));
+            }
         }
 
         var bar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
