@@ -16,7 +16,7 @@ using UnityEngine.ProBuilder;
 ///   houses     - timber framing on cream plaster (one storey every 3.4 m), plank floors,
 ///                beams on the slab edges, team-coloured shingle roofs
 ///   shack      - upright boards with a team roof
-///   platforms  - plank decks and ramps, beam edges, board or stone sides
+///   platforms  - plank decks and ramps, beam edges, board or stone sides (and the base roof ledges)
 ///   supports   - neutral stone pillars (centre and track supports)
 /// Tools > HD2 > Add Storybook Medieval Decor adds the FINISH banner over the track ends, team flags on the keeps and pennants on
 /// the tower merlons (no colliders).
@@ -475,7 +475,7 @@ static class Hd2MedievalLook
             return "house";
         if (n == "Shack")
             return "shack";
-        if (n == "Weapons Platform" || n == "Defense Platform")
+        if (n == "Weapons Platform" || n == "Defense Platform" || (n == "ledge" && parent == "Base"))
             return "deck";
         if (n == "platform")
             return "pier";
