@@ -36,6 +36,8 @@ static class Hd2MedievalLook
         Bands,  // u repeats in whole tiles along the face, v spans it bottom to top
         Bays,   // u repeats in whole tiles along the face (so a banner never straddles a
                 // corner), v is world height above the ground as in World
+        Gap,    // as Bays, but the face is centred on the plain stretch between two banners
+                // (bays meet there, clear of the arrow slits), for walls too narrow for one
         World   // world-anchored tiles: walls use height above the ground for v, so
                 // courses, storeys and battlements line up across separate objects
     }
@@ -72,6 +74,9 @@ static class Hd2MedievalLook
     static Vector3 origin;
 
     const float RampartMinWidth = 8f;
+
+    // Width of the plain wall where two rampart bays meet, between their arrow slits (metres).
+    const float RampartGap = 5.4f;
 
     static Pick Stone => new Pick("CastleStone", Map.World, 3f, 3f);
     static Pick Flags => new Pick("Flagstone", Map.World, 3f, 3f);
@@ -546,10 +551,11 @@ static class Hd2MedievalLook
                 if (vertical)
                 {
                     // whole 12 m bays (one banner each) fitted to the wall, so no banner is cut by
-                    // a corner; a stretch too narrow for a banner is plain stone
-                    if (team == null || f.area / Mathf.Max(0.01f, f.height) < RampartMinWidth)
+                    // a corner; a stretch too narrow for a banner gets the plain wall between banners
+                    if (team == null)
                         return Stone;
-                    return new Pick("Rampart" + team, Map.Bays, 12f, 24.4f);
+                    bool narrow = f.area / Mathf.Max(0.01f, f.height) < RampartMinWidth;
+                    return new Pick("Rampart" + team, narrow ? Map.Gap : Map.Bays, 12f, 24.4f);
                 }
                 return up ? Flags : Stone;
 
@@ -861,6 +867,13 @@ static class Hd2MedievalLook
                 case Map.Bays:
                     uv = new Vector2((pa - minA) / spanA * tilesA, (p.y - floorY) / pick.tileV);
                     break;
+                case Map.Gap:
+                {
+                    float squeeze = Mathf.Min(1f, RampartGap / spanA);
+                    float centre = (ext.x + ext.y) * 0.5f;
+                    uv = new Vector2(1f + (pa - centre) * squeeze / pick.tileU, (p.y - floorY) / pick.tileV);
+                    break;
+                }
                 default:
                     pa = Vector3.Dot(p - origin, a);
                     pb = vertical ? p.y - floorY : Vector3.Dot(p - origin, b);
