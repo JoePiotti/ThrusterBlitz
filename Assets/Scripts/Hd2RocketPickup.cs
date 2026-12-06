@@ -14,6 +14,7 @@ public class Hd2RocketPickup : MonoBehaviour, IHd2Pickup
     public float cooldown = 10f;
 
     static readonly Color pickupColor = new Color(0.98f, 0.961f, 0.847f, 1f);
+    const float GlowIntensity = 18f;
     static readonly Vector3 equippedPosition = new Vector3(0f, 0.01f, 0.05f);
     static readonly Vector3 equippedEuler = new Vector3(0f, 90f, 90f);
 
@@ -37,7 +38,8 @@ public class Hd2RocketPickup : MonoBehaviour, IHd2Pickup
         // The look in play (built at run time over the saved pad and sphere).
         if (Application.isPlaying && GetComponent<Hd2FloatRings>() == null)
             gameObject.AddComponent<Hd2FloatRings>();
-        Hd2PickupGlow.Ensure(transform, pickupColor);
+        // Its near-white light was the brightest of the pickups; about half strength.
+        Hd2PickupGlow.Ensure(transform, pickupColor, GlowIntensity);
         SetReady(true);
         if (!Application.isPlaying)
             return;

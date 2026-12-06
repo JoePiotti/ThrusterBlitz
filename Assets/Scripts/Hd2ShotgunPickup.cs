@@ -379,6 +379,11 @@ public class Hd2ShotgunPickup : MonoBehaviour, IHd2Pickup
         var normalWorlds = new Vector3[filters.Length][];
         for (int i = 0; i < filters.Length; i++)
         {
+            // Text (a gun's ammo display) keeps its own live mesh: a mirrored copy would read
+            // backwards and never update again.
+            if (filters[i].GetComponent<TMPro.TMP_Text>() != null)
+                continue;
+
             Mesh source = filters[i].sharedMesh;
             if (source == null || !source.isReadable)
                 continue;

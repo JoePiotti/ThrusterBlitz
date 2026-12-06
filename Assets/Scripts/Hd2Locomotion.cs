@@ -28,7 +28,7 @@ using UnityEngine.XR;
 ///   Hd2NoLanding, or a hit on water does nothing. The pointer stays red on water.
 ///   The aim arc passes a spawn shield only when this body is on that shield's team.
 ///   The shield still stops shots from outside.
-///   Arc color: the rail's own color on a grind rail, green on other legal landings, red when the landing
+///   Arc color: yellow on a grind rail (whatever the rail's color), green on other legal landings, red when the landing
 ///   is illegal or there is no valid hit. A 0.5 m tube around the arc and the drop line is not drawn.
 ///   If that tube touches a grind rail, the marker and the line end on that rail instead of the ground.
 ///   The arc stops at thrustMaxDistance instead of turning red
@@ -315,6 +315,9 @@ public class Hd2Locomotion : MonoBehaviour
 
     static readonly Color legalArcColor = new Color(0.2f, 0.92f, 0.28f, 1f);
     static readonly Color illegalArcColor = new Color(0.95f, 0.12f, 0.1f, 1f);
+    // Always yellow on a rail (the usual rail colour): a red rail's own colour looked like a
+    // landing that isn't allowed.
+    static readonly Color railArcColor = Color.yellow;
 
     public bool IsGrinding => grinding;
     public Vector3 PlanarVelocity { get; private set; }
@@ -1617,7 +1620,7 @@ public class Hd2Locomotion : MonoBehaviour
         bool noThrust = meter != null && meter.Charges < 1;
         Color color = illegalArcColor;
         if (aimKind == AimKind.Rail && aimRail != null)
-            color = aimRail.color;
+            color = railArcColor;
         else if (aimKind == AimKind.Legal)
             color = legalArcColor;
         if (aimShowOutline && !noThrust)
@@ -4000,11 +4003,31 @@ public class Hd2Locomotion : MonoBehaviour
             }
 
             if (total.sqrMagnitude <= limit)
-                return true;
+                return HeadClearAt(feet);
             feet += total;
         }
 
         return false;
+    }
+
+    // Space around the head, centred on the eyes: covers the face and the top of the skull.
+    const float HeadClearRadius = 0.2f;
+
+    /// <summary>
+    /// Is the head clear at these feet? The body test above ends at eye height and its rounded
+    /// top narrows there, so a ledge or roof edge level with the head could still slip in.
+    /// </summary>
+    bool HeadClearAt(Vector3 feet)
+    {
+        Vector3 eyes = feet + Vector3.up * Mathf.Max(bodyHeight, 0.8f);
+        int count = Physics.OverlapSphereNonAlloc(eyes, HeadClearRadius, stuckOverlap, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            if (BlocksBody(stuckOverlap[i]))
+                return false;
+        }
+
+        return true;
     }
 
     bool CapsuleFitsAbove(Vector3 feet)

@@ -26,7 +26,7 @@ public class Hd2GrindRail : MonoBehaviour
 
     [Tooltip("A landing this close to either open end rides toward the other end.")]
     public float endEntry = 1.5f;
-    [Tooltip("Beam color. The thrust pointer uses this when the landing is on the rail.")]
+    [Tooltip("Beam color. (The thrust pointer is always yellow on a rail.)")]
     public Color color = Color.yellow;
 
     public float length { get; private set; }

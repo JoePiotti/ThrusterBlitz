@@ -6,7 +6,9 @@ using UnityEngine;
 /// </summary>
 public static class Hd2PickupGlow
 {
-    public static void Ensure(Transform root, Color color)
+    public const float DefaultIntensity = 40f;
+
+    public static void Ensure(Transform root, Color color, float intensity = DefaultIntensity)
     {
         if (root == null)
             return;
@@ -33,7 +35,7 @@ public static class Hd2PickupGlow
         light.color = new Color(color.r, color.g, color.b, 1f);
         light.shadows = LightShadows.None;
         light.range = 4.5f;
-        light.intensity = 40f;
+        light.intensity = intensity;
         light.bounceIntensity = 0f;
         light.renderMode = LightRenderMode.Auto;
     }
