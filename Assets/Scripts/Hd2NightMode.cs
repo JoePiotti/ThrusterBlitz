@@ -8,8 +8,8 @@ using UnityEngine;
 /// </summary>
 public class Hd2NightMode : MonoBehaviour
 {
-    /// <summary>Chance a match is played at night. 1 while testing; 0.3 when done.</summary>
-    public const float Chance = 1f;
+    /// <summary>Chance a match is played at night.</summary>
+    public const float Chance = 0.3f;
 
     /// <summary>True while the loaded map is at night.</summary>
     public static bool IsNight { get; private set; }
