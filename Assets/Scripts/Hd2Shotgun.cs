@@ -7,7 +7,8 @@ using UnityEngine.XR;
 /// One-handed sawed-off. Each trigger pull fires one barrel as eight pellets.
 /// Two shots, then a reload. A pellet stops at maxRangeMeters.
 /// Close pellets deal closeBodyDamage, or closeHeadDamage on a head.
-/// Past closeRangeMeters the damage is multiplied by farDamageMultiplier.
+/// Past closeRangeMeters the damage is multiplied by farDamageMultiplier, and past
+/// longRangeMeters each pellet deals a flat longBodyDamage / longHeadDamage.
 /// Blue text on display shows the shells left, or R while reloading.
 /// </summary>
 public class Hd2Shotgun : MonoBehaviour, IHd2NetGun
@@ -20,7 +21,11 @@ public class Hd2Shotgun : MonoBehaviour, IHd2NetGun
     public float closeBodyDamage = 8f;
     public float closeHeadDamage = 12f;
     public float farDamageMultiplier = 0.5f;
-    public float maxRangeMeters = 16f;
+    [Tooltip("Past this distance pellets deal the flat long-range damage below.")]
+    public float longRangeMeters = 16f;
+    public float longBodyDamage = 1f;
+    public float longHeadDamage = 2f;
+    public float maxRangeMeters = 24f;
     public float reloadSeconds = 1.67f;
     [Tooltip("Full width of the pellet cone, in degrees.")]
     public float spreadAngle = 16f;
@@ -279,6 +284,9 @@ public class Hd2Shotgun : MonoBehaviour, IHd2NetGun
         projectile.maxTravel = range;
         projectile.rangeFalloffStart = Mathf.Max(0f, closeRangeMeters);
         projectile.rangeFalloffMultiplier = farDamageMultiplier;
+        projectile.longRangeStart = Mathf.Max(0f, longRangeMeters);
+        projectile.longBodyDamage = longBodyDamage;
+        projectile.longHeadDamage = longHeadDamage;
         projectile.maxBoltLength = 0.7f;
         projectile.UsePlasma(pelletColor, 0.02f);
         projectile.BeginAt(from);

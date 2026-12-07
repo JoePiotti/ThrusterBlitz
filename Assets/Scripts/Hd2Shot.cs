@@ -30,6 +30,10 @@ public class Hd2Shot : MonoBehaviour
     [Tooltip("Past this distance from the muzzle, damage is multiplied. 0 leaves damage flat.")]
     public float rangeFalloffStart;
     public float rangeFalloffMultiplier = 1f;
+    [Tooltip("Past this distance from the muzzle, damage is the flat long-range values below. 0 turns it off.")]
+    public float longRangeStart;
+    public float longBodyDamage;
+    public float longHeadDamage;
     [Tooltip("Each this many meters, starting at rangeFalloffStart, removes falloffBodyLoss. 0 keeps the single multiplier.")]
     public float falloffInterval;
     public float falloffBodyLoss;
@@ -237,6 +241,9 @@ public class Hd2Shot : MonoBehaviour
         shot.maxTravel = 0f;
         shot.rangeFalloffStart = 0f;
         shot.rangeFalloffMultiplier = 1f;
+        shot.longRangeStart = 0f;
+        shot.longBodyDamage = 0f;
+        shot.longHeadDamage = 0f;
         shot.falloffInterval = 0f;
         shot.falloffBodyLoss = 0f;
         shot.falloffMinDamage = 0f;
@@ -933,6 +940,8 @@ public class Hd2Shot : MonoBehaviour
             return dealt;
 
         float distance = Vector3.Distance(rangeOrigin, point);
+        if (longRangeStart > 0f && distance > longRangeStart)
+            return headshot ? longHeadDamage : longBodyDamage;
         if (falloffInterval > 0.01f && distance >= rangeFalloffStart)
         {
             int steps = Mathf.FloorToInt(distance / falloffInterval);
