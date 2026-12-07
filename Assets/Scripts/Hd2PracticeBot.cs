@@ -340,7 +340,7 @@ public class Hd2PracticeBot : MonoBehaviour
         if (health != null && health.KilledByHeadshot)
             Hd2HeadPop.Pop(transform, health);
         if (health != null && health.KilledByBlast)
-            Hd2Health.ThrowFromBlast(bodies, health.BlastOrigin, body.position);
+            Hd2Health.ThrowFromBlast(bodies, health.BlastOrigin, body.position, health.BlastScale);
     }
 
     void DisableRagdoll()

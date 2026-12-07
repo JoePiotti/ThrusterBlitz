@@ -26,6 +26,8 @@ public class Hd2Shotgun : MonoBehaviour, IHd2NetGun
     public float longBodyDamage = 1f;
     public float longHeadDamage = 2f;
     public float maxRangeMeters = 24f;
+    [Tooltip("A killing pellet throws the body back by this share of an explosion's throw.")]
+    public float killThrowScale = 0.25f;
     public float reloadSeconds = 1.67f;
     [Tooltip("Full width of the pellet cone, in degrees.")]
     public float spreadAngle = 16f;
@@ -287,6 +289,7 @@ public class Hd2Shotgun : MonoBehaviour, IHd2NetGun
         projectile.longRangeStart = Mathf.Max(0f, longRangeMeters);
         projectile.longBodyDamage = longBodyDamage;
         projectile.longHeadDamage = longHeadDamage;
+        projectile.killThrowScale = killThrowScale;
         projectile.maxBoltLength = 0.7f;
         projectile.UsePlasma(pelletColor, 0.02f);
         projectile.BeginAt(from);

@@ -5494,7 +5494,7 @@ public class Hd2EnemyBot : MonoBehaviour
         if (health != null && health.KilledByHeadshot)
             Hd2HeadPop.Pop(transform, health);
         if (health != null && health.KilledByBlast)
-            Hd2Health.ThrowFromBlast(ragdollBodies, health.BlastOrigin, transform.position);
+            Hd2Health.ThrowFromBlast(ragdollBodies, health.BlastOrigin, transform.position, health.BlastScale);
         yield return new WaitForSeconds(Mathf.Max(0f, RagdollSeconds - Hd2Dissolve.Seconds));
         if (this == null)
             yield break;

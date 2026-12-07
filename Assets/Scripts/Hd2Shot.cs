@@ -34,6 +34,8 @@ public class Hd2Shot : MonoBehaviour
     public float longRangeStart;
     public float longBodyDamage;
     public float longHeadDamage;
+    [Tooltip("A killing hit throws the body back from the muzzle by this share of an explosion's throw. 0 for none.")]
+    public float killThrowScale;
     [Tooltip("Each this many meters, starting at rangeFalloffStart, removes falloffBodyLoss. 0 keeps the single multiplier.")]
     public float falloffInterval;
     public float falloffBodyLoss;
@@ -244,6 +246,7 @@ public class Hd2Shot : MonoBehaviour
         shot.longRangeStart = 0f;
         shot.longBodyDamage = 0f;
         shot.longHeadDamage = 0f;
+        shot.killThrowScale = 0f;
         shot.falloffInterval = 0f;
         shot.falloffBodyLoss = 0f;
         shot.falloffMinDamage = 0f;
@@ -981,6 +984,8 @@ public class Hd2Shot : MonoBehaviour
         float dealt = DamageAt(hit.point, headshot);
         health.MarkHit(hit.point);
         health.MarkHeadHit(headshot);
+        if (killThrowScale > 0f)
+            health.MarkBlast(hasRangeOrigin ? rangeOrigin : hit.point - velocity.normalized, killThrowScale);
         health.ApplyHit(dealt, false, true);
         return true;
     }

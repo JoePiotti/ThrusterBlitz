@@ -555,7 +555,7 @@ public class Hd2PlayerDeath : MonoBehaviour
         HideLiveBody(body);
         ReattachHands(ragdoll.transform);
         bool blast = health != null && health.KilledByBlast;
-        ActivateRagdoll(ragdoll, blast ? health.BlastOrigin : Vector3.zero, blast);
+        ActivateRagdoll(ragdoll, blast ? health.BlastOrigin : Vector3.zero, blast, blast ? health.BlastScale : 1f);
         IgnorePlayerColliders(ragdoll);
         if (health != null && health.KilledByHeadshot)
             Hd2HeadPop.Pop(ragdoll.transform, health);
@@ -695,7 +695,7 @@ public class Hd2PlayerDeath : MonoBehaviour
     }
 
     /// <summary>Turns a copied robot body into a falling ragdoll (also used for remote bodies online).</summary>
-    public static void ActivateRagdoll(GameObject corpse, Vector3 blastOrigin, bool blast)
+    public static void ActivateRagdoll(GameObject corpse, Vector3 blastOrigin, bool blast, float blastScale = 1f)
     {
         var bodies = new List<Rigidbody>();
         var transforms = corpse.GetComponentsInChildren<Transform>();
@@ -752,7 +752,7 @@ public class Hd2PlayerDeath : MonoBehaviour
         Hd2Health.RegisterRagdoll(bodies, corpse.transform);
         Hd2DeathTwitch.Begin(bodies, corpse.transform);
         if (blast)
-            Hd2Health.ThrowFromBlast(bodies, blastOrigin, corpse.transform.position);
+            Hd2Health.ThrowFromBlast(bodies, blastOrigin, corpse.transform.position, blastScale);
     }
 
     void IgnorePlayerColliders(GameObject corpse)

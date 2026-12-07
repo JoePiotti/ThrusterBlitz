@@ -110,6 +110,7 @@ public class Hd2Health : MonoBehaviour
         {
             KilledByBlast = true;
             BlastOrigin = armedBlast;
+            BlastScale = armedBlastScale;
         }
 
         blastArmed = false;
@@ -166,6 +167,9 @@ public class Hd2Health : MonoBehaviour
         pendingHeadHit = head;
     }
     public Vector3 BlastOrigin { get; private set; }
+    /// <summary>Share of a full explosion's throw for the killing blast.</summary>
+    public float BlastScale { get; private set; } = 1f;
+    float armedBlastScale = 1f;
     bool blastArmed;
     Vector3 armedBlast;
 
@@ -223,10 +227,15 @@ public class Hd2Health : MonoBehaviour
         Hd2HitSounds.NoteHit();
     }
 
-    public void MarkBlast(Vector3 origin)
+    /// <summary>
+    /// The next hit is a blast from origin: if it kills, the body is thrown away from it.
+    /// throwScale is the share of a full explosion's throw (a shotgun's is a quarter).
+    /// </summary>
+    public void MarkBlast(Vector3 origin, float throwScale = 1f)
     {
         blastArmed = true;
         armedBlast = origin;
+        armedBlastScale = throwScale;
     }
 
     /// <summary>
@@ -237,9 +246,9 @@ public class Hd2Health : MonoBehaviour
     // Bodies already down at the edge of a blast get this share of the full throw.
     const float BlastEdgeShare = 0.35f;
 
-    public static void ThrowFromBlast(List<Rigidbody> bodies, Vector3 origin, Vector3 bodyPosition)
+    public static void ThrowFromBlast(List<Rigidbody> bodies, Vector3 origin, Vector3 bodyPosition, float scale = 1f)
     {
-        Throw(bodies, origin, bodyPosition, BlastThrowSpeed);
+        Throw(bodies, origin, bodyPosition, BlastThrowSpeed * scale);
     }
 
     static void Throw(List<Rigidbody> bodies, Vector3 origin, Vector3 bodyPosition, float speed)
