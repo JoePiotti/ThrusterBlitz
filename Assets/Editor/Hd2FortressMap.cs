@@ -356,29 +356,49 @@ static class Hd2FortressMap
         }
     }
 
+    [MenuItem("Tools/HD2/Rebuild Fortress Signs (open scene)")]
+    static void RebuildSigns()
+    {
+        var root = GameObject.Find(RootName);
+        if (root == null)
+            return;
+        Transform old = root.transform.Find("Signs");
+        if (old != null)
+            Undo.DestroyObjectImmediate(old.gameObject);
+        Transform signs = Group(root.transform, "Signs");
+        Undo.RegisterCreatedObjectUndo(signs.gameObject, "Rebuild Fortress Signs");
+        BuildSigns(signs);
+        EditorSceneManager.MarkSceneDirty(root.scene);
+    }
+
+    // Signs stand on floors at a drop, reading outward. Yaw is the direction of the drop
+    // (0 = +z), in Blue coordinates; Red's are mirrored.
     static void BuildSigns(Transform parent)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(SignPrefab);
         if (prefab == null)
             return;
-        for (int s = -1; s <= 1; s += 2)
+        for (int s = 0; s < 2; s++)
         {
-            // Keep front wall, either side of the gate, facing the canyon.
-            Sign(prefab, parent, new Vector3(-8.5f, 5.3f, s * 43.95f), s < 0 ? 0 : 180);
-            Sign(prefab, parent, new Vector3(8.5f, 5.3f, s * 43.95f), s < 0 ? 0 : 180);
-            // Tower upper walls, facing each keep.
-            Sign(prefab, parent, new Vector3(3.5f, 5.3f, s * 6.05f), s < 0 ? 180 : 0);
+            flip = s == 1;
+            Sign(prefab, parent, new Vector3(-4.5f, L1, -38.8f), 0);     // keep terrace, over the canyon
+            Sign(prefab, parent, new Vector3(4.5f, L1, -38.8f), 0);
+            Sign(prefab, parent, new Vector3(14.8f, L1, -31f), 270);     // village ledge, over the canyon
+            Sign(prefab, parent, new Vector3(-27.8f, L1, -17f), 90);     // mill loft edge
+            Sign(prefab, parent, new Vector3(0, L2, -27.6f), 0);         // bridge end at the gap
         }
+        flip = false;
     }
 
     static void Sign(GameObject prefab, Transform parent, Vector3 at, float yaw)
     {
+        if (flip)
+            yaw = 180f - yaw;
         var sign = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
-        sign.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw + SignYawOffset, 0));
+        // The model imports lying down: -90 on x stands it up.
+        sign.transform.SetPositionAndRotation(P(at), Quaternion.Euler(-90f, yaw, 0));
+        sign.transform.localScale = new Vector3(2.5f, 2f, 2f);
     }
-
-    /// <summary>Added to a sign's yaw so its face points along +z at yaw 0.</summary>
-    const float SignYawOffset = 0f;
 
     // ---------------------------------------------------------------- helpers
 
