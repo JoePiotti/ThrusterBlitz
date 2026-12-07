@@ -44,6 +44,14 @@ public class Hd2PayloadRace : MonoBehaviour
     AudioSource voice;
     AudioClip countdownClip;
     AudioClip buzzer;
+    AudioClip redLead;
+    AudioClip blueLead;
+    AudioClip queuedLead;
+    // The team whose cart is ahead, once one has pulled clear (None before that).
+    Hd2Team leader = Hd2Team.None;
+    // A cart must be this many percent ahead to take the lead, so a neck-and-neck race
+    // doesn't flip the call back and forth.
+    const float LeadMargin = 0.5f;
     float matchEndsAt;
     bool warned;
     Hd2Text banner;
@@ -106,6 +114,8 @@ public class Hd2PayloadRace : MonoBehaviour
         voice.dopplerLevel = 0f;
         countdownClip = Resources.Load<AudioClip>("Audio/CountdownGo");
         buzzer = Resources.Load<AudioClip>("Audio/Buzzer");
+        redLead = Resources.Load<AudioClip>("Audio/RedHasTakenTheLead");
+        blueLead = Resources.Load<AudioClip>("Audio/BlueHasTakenTheLead");
     }
 
     void OnDestroy()
@@ -162,6 +172,56 @@ public class Hd2PayloadRace : MonoBehaviour
         }
 
         CheckFinish();
+        UpdateLead();
+        PumpLead();
+    }
+
+    // As in Control Point: when one cart passes the other, "Red/Blue has taken the lead".
+    // The first cart to pull ahead after GO is not announced; only a pass is.
+    void UpdateLead()
+    {
+        if (!gatesOpen || Decided)
+            return;
+        float bluePct = Progress(Hd2Team.Blue);
+        float redPct = Progress(Hd2Team.Red);
+        Hd2Team now = leader;
+        if (bluePct > redPct + LeadMargin)
+            now = Hd2Team.Blue;
+        else if (redPct > bluePct + LeadMargin)
+            now = Hd2Team.Red;
+        if (now == leader)
+            return;
+        Hd2Team previous = leader;
+        leader = now;
+        if (previous != Hd2Team.None)
+            QueueLead(now);
+    }
+
+    void QueueLead(Hd2Team team)
+    {
+        AudioClip clip = team == Hd2Team.Red ? redLead : blueLead;
+        if (clip == null || Decided)
+            return;
+        // A newer pass replaces one still waiting.
+        queuedLead = clip;
+        PumpLead();
+    }
+
+    // The lead line waits for the announcer clip already playing.
+    void PumpLead()
+    {
+        if (queuedLead == null || voice == null)
+            return;
+        if (Decided)
+        {
+            queuedLead = null;
+            return;
+        }
+        if (voice.isPlaying)
+            return;
+        voice.clip = queuedLead;
+        queuedLead = null;
+        voice.Play();
     }
 
     // The clock runs from GO. First cart to the end of its rail wins; at time-out the cart
