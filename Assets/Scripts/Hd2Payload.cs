@@ -326,6 +326,17 @@ public class Hd2Payload : MonoBehaviour
         return true;
     }
 
+    /// <summary>Puts the cart's front at a distance along its rail (testing).</summary>
+    public void MoveTo(float distance)
+    {
+        if (!posed || rail == null)
+            return;
+        frontDistance = Mathf.Clamp(distance, span, rail.length);
+        Pose(frontDistance);
+        lastPosition = transform.position;
+        lastRotation = transform.rotation;
+    }
+
     public void RailSpan(out float tail, out float nose)
     {
         tail = 0f;

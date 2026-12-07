@@ -27,7 +27,7 @@ public enum Hd2BotDifficulty
 /// fights, and falls back to heal.
 /// </summary>
 [DefaultExecutionOrder(-50)]
-public class Hd2EnemyBot : MonoBehaviour
+public partial class Hd2EnemyBot : MonoBehaviour
 {
     public GameObject robotPrefab;
     public GameObject pistolModel;
@@ -1210,7 +1210,27 @@ public class Hd2EnemyBot : MonoBehaviour
         boardingBeforeGo = Hd2SpawnField.Locked && cart == mine && !onDeck;
         float gap = Horizontal(goal);
         bool riding = false;
-        if (onDeck)
+        // Our cart is up (two teammates on it) and theirs is down (nobody of theirs on it):
+        // attackers arm up and hold high ground near it instead of standing on it.
+        Hd2Team theirTeam = team == Hd2Team.Red ? Hd2Team.Blue : Hd2Team.Red;
+        bool overwatch = cart == theirs && !onDeck && teammatesOnMine >= 2 && theirs.RidersOf(theirTeam) == 0;
+        bool routed = false;
+        if (overwatch)
+        {
+            ClearRaceRoute();
+            routed = TickOverwatch(theirs);
+        }
+        else
+        {
+            hasOverwatchSpot = false;
+            routed = !onDeck && FollowRaceRoute(mine, theirs, cart);
+        }
+
+        if (routed)
+        {
+            // A planned route (or overwatch) is steering.
+        }
+        else if (onDeck)
         {
             // On the cart we want: stay put and fight from here.
             payloadRailRide = false;
@@ -1240,7 +1260,7 @@ public class Hd2EnemyBot : MonoBehaviour
                 if (grinding)
                     DismountRail();
             }
-            else if (cart.rail != null && (payloadRailRide || PathBlocked(goal) || PayloadStalled(gap)))
+            else if (cart.rail != null && !raceDirect && (payloadRailRide || PathBlocked(goal) || PayloadStalled(gap)))
             {
                 // Grind up the cart's rail from behind: catching the tail steps onto the deck.
                 payloadRailRide = true;
