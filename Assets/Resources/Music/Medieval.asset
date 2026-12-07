@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Hd2MusicPlaylist
   scenes:
   - PayloadRace
+  - Fortress
   tracks:
   - {fileID: 8300000, guid: 84802a40830a1b44bbdf979ac03ad1a4, type: 3}
   - {fileID: 8300000, guid: 8effadd3adb92fc428638b5c2698ec29, type: 3}

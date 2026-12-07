@@ -23,6 +23,7 @@ public class Hd2MainMenu : MonoBehaviour
     const float PageWidth = PixelsWide - PageLeft - 32f;
     const string MapScene = "Shootout";
     const string PayloadRaceScene = "PayloadRace";
+    const string FortressScene = "Fortress";
 
     static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.09f, 0.97f);
     static readonly Color OffColor = new Color(0.14f, 0.17f, 0.23f, 1f);
@@ -678,12 +679,14 @@ public class Hd2MainMenu : MonoBehaviour
             new Server { name = "Practice Arena 3", map = MapScene, mode = Hd2GameMode.Mode.ControlPoint, players = 1, capacity = 10 },
             // Work-in-progress map, offline only, for feeling out its scale.
             new Server { name = "Payload Race (test)", map = PayloadRaceScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Payload Race" },
+            // Capture-the-flag greybox, offline only. Plays Team Death Match until the CTF rules exist.
+            new Server { name = "Fortress (test)", map = FortressScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Capture the Flag" },
         };
-        // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the test map.
+        // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the two test maps.
         for (int i = 0; i < Hd2Session.Rooms.Length; i++)
         {
             Hd2Session.Room room = Hd2Session.Rooms[i];
-            servers.Insert(servers.Count - 1, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
+            servers.Insert(servers.Count - 2, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
         }
 
         for (int r = 0; r < servers.Count; r++)
