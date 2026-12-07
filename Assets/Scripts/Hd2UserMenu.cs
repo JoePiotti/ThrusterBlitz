@@ -130,6 +130,13 @@ public class Hd2UserMenu : MonoBehaviour
     TMP_Text gripValue;
     Image pickupBox;
     Image pickupCheck;
+    Image musicBox;
+    Image musicCheck;
+    TMP_Text trackText;
+    RectTransform musicTrack;
+    Image musicFill;
+    RectTransform musicHandle;
+    TMP_Text musicValue;
     readonly Image[] presetImages = new Image[Hd2ControlMap.PresetCount];
     static readonly Color OffColor = new Color(0.14f, 0.17f, 0.22f, 1f);
     static readonly Color OnColor = new Color(0.2f, 0.5f, 0.78f, 1f);
@@ -140,6 +147,8 @@ public class Hd2UserMenu : MonoBehaviour
         if (controls == null)
             controls = gameObject.AddComponent<Hd2ControlMap>();
         controls.Changed += RefreshLabels;
+        Hd2Settings.Changed += RefreshLabels;
+        Hd2Music.Changed += RefreshLabels;
         Hd2Identity.Changed += RefreshIdentity;
         Build();
         SetOpen(false);
@@ -187,6 +196,8 @@ public class Hd2UserMenu : MonoBehaviour
     {
         if (controls != null)
             controls.Changed -= RefreshLabels;
+        Hd2Settings.Changed -= RefreshLabels;
+        Hd2Music.Changed -= RefreshLabels;
         Hd2Identity.Changed -= RefreshIdentity;
         StopEditorTyping();
     }
@@ -551,6 +562,7 @@ public class Hd2UserMenu : MonoBehaviour
         clicks.Add(new Click { rect = home.rectTransform, action = ReturnToStart });
 
         BuildIdentity(page);
+        BuildMusic(page);
         BuildScoreboard(page);
         BuildKeyboard();
     }
@@ -1037,6 +1049,7 @@ public class Hd2UserMenu : MonoBehaviour
         BuildHudChoice(page);
         BuildGripAngle(page);
         BuildPickupToggle(page);
+        BuildMusicToggle(page);
         BuildPresets(page);
 
         var hint = MakeText(page, "Left menu button closes", 20, TextAnchor.MiddleRight, new Color(0.75f, 0.8f, 0.85f, 1f));
@@ -1106,6 +1119,79 @@ public class Hd2UserMenu : MonoBehaviour
         Place(text.rectTransform, 66f, 0f, 590f, 52f);
         clicks.Add(new Click { rect = row.rectTransform, action = () => controls.PickupWithReload = !controls.PickupWithReload });
         PaintPickupToggle();
+    }
+
+    // Background music on or off, beside the Pickups toggle.
+    void BuildMusicToggle(RectTransform page)
+    {
+        var row = MakeImage(page, new Color(0f, 0f, 0f, 0f));
+        Place(row.rectTransform, 930f, -534f, 202f, 52f);
+        musicBox = MakeImage(row.rectTransform, OffColor);
+        Place(musicBox.rectTransform, 0f, 0f, 52f, 52f);
+        musicCheck = MakeImage(musicBox.rectTransform, Color.white);
+        Place(musicCheck.rectTransform, 14f, -14f, 24f, 24f);
+        var text = MakeText(row.rectTransform, "BG music", 22, TextAnchor.MiddleLeft, Color.white);
+        Place(text.rectTransform, 66f, 0f, 136f, 52f);
+        clicks.Add(new Click { rect = row.rectTransform, action = () => Hd2Settings.BackgroundMusic = !Hd2Settings.BackgroundMusic });
+    }
+
+    // Game tab, under the name: the track playing, music volume, Skip and Dislike.
+    void BuildMusic(RectTransform page)
+    {
+        trackText = MakeText(page, "", 20, TextAnchor.MiddleLeft, HintColor);
+        Place(trackText.rectTransform, 0f, -486f, 320f, 30f);
+        trackText.textWrappingMode = TextWrappingModes.NoWrap;
+        trackText.overflowMode = TextOverflowModes.Ellipsis;
+
+        var track = MakeImage(page, OffColor);
+        Place(track.rectTransform, 0f, -522f, 240f, 48f);
+        musicTrack = track.rectTransform;
+        musicFill = MakeImage(musicTrack, OnColor);
+        musicHandle = MakeImage(musicTrack, Color.white).rectTransform;
+        clicks.Add(new Click
+        {
+            rect = musicTrack,
+            action = () => { },
+            slide = t => Hd2Settings.Set(Hd2Settings.Volume.Music, t)
+        });
+        musicValue = MakeText(page, "", 22, TextAnchor.MiddleRight, Color.white);
+        Place(musicValue.rectTransform, 248f, -522f, 72f, 48f);
+
+        var skip = MakeImage(page, OffColor);
+        Place(skip.rectTransform, 0f, -584f, 155f, 60f);
+        Stretch(MakeText(skip.rectTransform, "Skip", 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 6f);
+        clicks.Add(new Click { rect = skip.rectTransform, action = () => { if (Hd2Music.Current != null) Hd2Music.Current.Skip(); } });
+
+        var dislike = MakeImage(page, new Color(0.45f, 0.14f, 0.12f, 1f));
+        Place(dislike.rectTransform, 165f, -584f, 155f, 60f);
+        Stretch(MakeText(dislike.rectTransform, "Dislike", 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 6f);
+        clicks.Add(new Click { rect = dislike.rectTransform, action = () => { if (Hd2Music.Current != null) Hd2Music.Current.DislikeCurrent(); } });
+        PaintMusic();
+    }
+
+    void PaintMusic()
+    {
+        if (musicBox != null)
+        {
+            bool on = Hd2Settings.BackgroundMusic;
+            musicBox.color = on ? OnColor : OffColor;
+            musicCheck.enabled = on;
+        }
+        if (trackText != null)
+        {
+            AudioClip clip = Hd2Music.Current != null ? Hd2Music.Current.Track : null;
+            trackText.text = !Hd2Settings.BackgroundMusic ? "Music off"
+                : clip != null ? "Music: " + Hd2Music.TrackName(clip) : "No music";
+        }
+        if (musicTrack != null)
+        {
+            float volume = Hd2Settings.Get(Hd2Settings.Volume.Music);
+            float width = musicTrack.rect.width > 1f ? musicTrack.rect.width : 240f;
+            float x = volume * width;
+            Place(musicFill.rectTransform, 0f, 0f, x, 48f);
+            Place(musicHandle, Mathf.Clamp(x - 5f, 0f, width - 10f), 0f, 10f, 48f);
+            musicValue.text = Mathf.RoundToInt(volume * 100f) + "%";
+        }
     }
 
     void PaintPickupToggle()
@@ -1266,6 +1352,7 @@ public class Hd2UserMenu : MonoBehaviour
         PaintHud();
         PaintGripAngle();
         PaintPickupToggle();
+        PaintMusic();
     }
 
     void PaintHud()
