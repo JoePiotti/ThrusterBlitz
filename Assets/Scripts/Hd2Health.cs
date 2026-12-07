@@ -48,6 +48,8 @@ public class Hd2Health : MonoBehaviour
         float before = health;
         health = maxHealth;
         NoteCritical(before);
+        if (health > 0f)
+            NoteHitBy(LastAttacker);
         Changed?.Invoke(this);
         return true;
     }
@@ -203,7 +205,22 @@ public class Hd2Health : MonoBehaviour
         if (killerHud != null)
             killerHud.AddKill();
         PlayKillWhack();
+        Hd2HitSounds.NoteKill();
         Hd2KillStreak.NoteKill();
+    }
+
+    // The local player hurt an enemy (bot or human) without killing it: the hit thunk.
+    void NoteHitBy(Transform attacker)
+    {
+        if (attacker == null || attacker.GetComponentInParent<Hd2EnemyBot>() != null)
+            return;
+        Hd2Locomotion player = attacker.GetComponentInParent<Hd2Locomotion>();
+        if (player == null || player == GetComponent<Hd2Locomotion>())
+            return;
+        Hd2Team side = Hd2SpawnField.TeamOf(this);
+        if (side != Hd2Team.None && player.team != Hd2Team.None && side == player.team)
+            return;
+        Hd2HitSounds.NoteHit();
     }
 
     public void MarkBlast(Vector3 origin)

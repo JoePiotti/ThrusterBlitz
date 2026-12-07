@@ -982,34 +982,7 @@ public class Hd2Shot : MonoBehaviour
         health.MarkHit(hit.point);
         health.MarkHeadHit(headshot);
         health.ApplyHit(dealt, false, true);
-        if (owner != null && owner.GetComponent<Hd2Locomotion>() != null
-            && health.GetComponent<Hd2EnemyBot>() != null)
-            PlayHitThunk();
         return true;
-    }
-
-    static AudioClip hitThunk;
-    static AudioSource hitThunkSource;
-
-    static void PlayHitThunk()
-    {
-        if (hitThunk == null)
-            hitThunk = Resources.Load<AudioClip>("Audio/HitThunk");
-        if (hitThunk == null)
-            return;
-
-        if (hitThunkSource == null)
-        {
-            var speaker = new GameObject("HitThunk");
-            speaker.hideFlags = HideFlags.DontSave;
-            Object.DontDestroyOnLoad(speaker);
-            hitThunkSource = speaker.AddComponent<AudioSource>();
-            hitThunkSource.playOnAwake = false;
-            hitThunkSource.spatialBlend = 0f;
-            hitThunkSource.dopplerLevel = 0f;
-        }
-
-        hitThunkSource.PlayOneShot(hitThunk);
     }
 
     public static bool IsHeadshot(RaycastHit hit)
