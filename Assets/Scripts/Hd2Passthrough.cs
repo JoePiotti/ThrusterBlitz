@@ -102,7 +102,7 @@ public static class Hd2Passthrough
         string[] keep = { "ConsoleBase", "ConsoleDesk", "ScreenStand", "ScreenBezel" };
         for (int i = 0; i < keep.Length; i++)
         {
-            Transform part = room.Find(keep[i]);
+            Transform part = Hd2MainMenu.FindDeep(room, keep[i]);
             var renderer = part != null ? part.GetComponent<Renderer>() : null;
             if (renderer == null)
                 continue;

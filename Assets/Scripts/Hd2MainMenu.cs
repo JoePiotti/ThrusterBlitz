@@ -537,11 +537,29 @@ public class Hd2MainMenu : MonoBehaviour
     }
 
     // ================================================================ canvas and tabs
+    /// <summary>The first object called name under root, at any depth.</summary>
+    public static Transform FindDeep(Transform root, string name)
+    {
+        if (root == null)
+            return null;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform child = root.GetChild(i);
+            if (child.name == name)
+                return child;
+            Transform found = FindDeep(child, name);
+            if (found != null)
+                return found;
+        }
+        return null;
+    }
+
     void BuildCanvas()
     {
         // The screen is saved in the cabin as "MenuScreen" (a world-space canvas): move, turn or
         // scale it in the scene and the menu fills it. Its contents are built here at runtime.
-        Transform saved = cabin.Find("MenuScreen");
+        // Found anywhere under the cabin, so it can be grouped with the console and scaled with it.
+        Transform saved = FindDeep(cabin, "MenuScreen");
         GameObject root = saved != null ? saved.gameObject : null;
         if (root == null)
         {
