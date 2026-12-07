@@ -207,6 +207,10 @@ public static class Hd2NightTorches
                     if (!Hit(onWall + side * 1.2f, -wn, 0.6f, out _) || !Hit(onWall - side * 1.2f, -wn, 0.6f, out _))
                         continue;
 
+                    // Facing into the arena: the outside of the boundary walls looks at open sky.
+                    if (!Hit(wall.point + wn * 0.5f, wn, 200f, out _))
+                        continue;
+
                     var s = new Spot
                     {
                         pos = wall.point + wn * 0.02f,
