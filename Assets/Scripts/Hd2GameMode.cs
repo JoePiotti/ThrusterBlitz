@@ -5,7 +5,8 @@ using UnityEngine.SceneManagement;
 /// Which game mode to play on a map, and switching the map's per-mode content.
 ///
 /// A map that serves several modes has a "Game Modes" object with one child per mode,
-/// named as in NodeName ("Team Death Match", "Elimination", "Control Point"). Everything
+/// named as in NodeName ("Team Death Match", "Elimination", "Control Point",
+/// "Capture the Flag"). Everything
 /// that belongs to only one mode (pickups, the control point button, center pieces) lives
 /// under that mode's child. When the scene loads, the chosen mode's child is switched on,
 /// the others off, and that mode's controller is added to it:
@@ -13,8 +14,9 @@ using UnityEngine.SceneManagement;
 ///   Elimination:      Hd2Shootout, which adds Hd2Elimination
 ///   Control Point:    Hd2ControlPoint (teams are filled and placed as in Team Death Match,
 ///                     and every bot plays the objective)
-/// The title screen sets Selected before loading the map. A scene without a "Game Modes"
-/// object is left alone.
+///   Capture the Flag: Hd2Shootout for now (no flag rules yet, so it plays as Team Death Match)
+/// The title screen sets Selected before loading the map. A map with only one mode child
+/// always plays that mode. A scene without a "Game Modes" object is left alone.
 /// </summary>
 public static class Hd2GameMode
 {
@@ -22,7 +24,8 @@ public static class Hd2GameMode
     {
         TeamDeathmatch,
         Elimination,
-        ControlPoint
+        ControlPoint,
+        CaptureTheFlag
     }
 
     public const string NodesName = "Game Modes";
@@ -42,6 +45,7 @@ public static class Hd2GameMode
         {
             case Mode.Elimination: return "Elimination";
             case Mode.ControlPoint: return "Control Point";
+            case Mode.CaptureTheFlag: return "Capture the Flag";
             default: return "Team Death Match";
         }
     }
@@ -61,6 +65,16 @@ public static class Hd2GameMode
         Transform nodes = FindNodes(scene);
         if (nodes == null)
             return;
+
+        // A map with a single mode always plays it, whatever was selected.
+        if (nodes.childCount == 1)
+        {
+            foreach (Mode only in System.Enum.GetValues(typeof(Mode)))
+            {
+                if (NodeName(only) == nodes.GetChild(0).name)
+                    Selected = only;
+            }
+        }
 
         string wanted = NodeName(Selected);
         Transform chosen = null;
@@ -85,6 +99,7 @@ public static class Hd2GameMode
         {
             case Mode.TeamDeathmatch:
             case Mode.Elimination:
+            case Mode.CaptureTheFlag:
                 if (chosen.GetComponent<Hd2Shootout>() == null)
                     chosen.gameObject.AddComponent<Hd2Shootout>();
                 break;

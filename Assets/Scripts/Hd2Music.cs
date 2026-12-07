@@ -85,7 +85,8 @@ public class Hd2Music : MonoBehaviour
             return Hd2PayloadRace.MatchSeconds;
         switch (Hd2GameMode.Selected)
         {
-            case Hd2GameMode.Mode.TeamDeathmatch: return Hd2Deathmatch.MatchSeconds;
+            case Hd2GameMode.Mode.TeamDeathmatch:
+            case Hd2GameMode.Mode.CaptureTheFlag: return Hd2Deathmatch.MatchSeconds;
             case Hd2GameMode.Mode.ControlPoint: return Hd2ControlPoint.MatchSeconds;
             default: return DefaultMatchSeconds;
         }

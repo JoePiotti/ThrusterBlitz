@@ -679,8 +679,8 @@ public class Hd2MainMenu : MonoBehaviour
             new Server { name = "Practice Arena 3", map = MapScene, mode = Hd2GameMode.Mode.ControlPoint, players = 1, capacity = 10 },
             // Work-in-progress map, offline only, for feeling out its scale.
             new Server { name = "Payload Race (test)", map = PayloadRaceScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Payload Race" },
-            // Capture-the-flag greybox, offline only. Plays Team Death Match until the CTF rules exist.
-            new Server { name = "Fortress (test)", map = FortressScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Capture the Flag" },
+            // Capture-the-flag greybox, offline only. Plays like Team Death Match until the CTF rules exist.
+            new Server { name = "Fortress (test)", map = FortressScene, mode = Hd2GameMode.Mode.CaptureTheFlag, players = 1, capacity = 10 },
         };
         // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the two test maps.
         for (int i = 0; i < Hd2Session.Rooms.Length; i++)
@@ -738,6 +738,8 @@ public class Hd2MainMenu : MonoBehaviour
                 return "Elimination";
             case Hd2GameMode.Mode.ControlPoint:
                 return "Control Point";
+            case Hd2GameMode.Mode.CaptureTheFlag:
+                return "Capture the Flag";
             default:
                 return "Team Deathmatch";
         }
