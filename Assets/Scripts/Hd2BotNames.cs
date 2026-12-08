@@ -12,7 +12,7 @@ public static class Hd2BotNames
 {
     static readonly string[] Hard = { "B. Shears", "Rita", "Lucy", "Mr. Kite", "Mr. Mustard" };
     static readonly string[] Medium = { "Mr. Wilson", "Mr. Heath", "Dr. Roberts", "Desmond", "Molly", "Rocky", "Magill", "Dan" };
-    static readonly string[] Easy = { "Sadie", "Prudence", "Martha", "E. Rigby", "Michelle", "Vera", "Chuck", "Dave" };
+    static readonly string[] Easy = { "Sadie", "Prudence", "Martha", "Eleanor", "Michelle", "Vera", "Chuck", "Dave" };
 
     static readonly Dictionary<Hd2BotDifficulty, List<string>> shuffled = new Dictionary<Hd2BotDifficulty, List<string>>();
     static readonly Dictionary<Hd2BotDifficulty, int> handedOut = new Dictionary<Hd2BotDifficulty, int>();
