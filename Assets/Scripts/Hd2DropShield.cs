@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 public class Hd2DropShield : MonoBehaviour
 {
     public const float ShieldRadius = 3f;
-    public const float ShieldSeconds = 30f;
+    public const float ShieldSeconds = 15f;
     public const float ShieldHealth = 300f;
     public const float EmitterLimit = 60f;
     public const float FailSeconds = 5f;
