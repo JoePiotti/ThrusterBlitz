@@ -1523,7 +1523,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
         Vector3 mount = rail.PointAlong(along);
         float sign = SignToward(rail, along, goal);
         float mountGap = Horizontal(mount);
-        if (mountGap >= 0.8f && mountGap <= BlitzRange && (meter == null || meter.TrySpend()))
+        if (mountGap >= 0.8f && mountGap <= BlitzRange && FindFlight(mount, rail, out _) && (meter == null || meter.TrySpend()))
         {
             BeginTravel(mount, rail, sign);
             moveDir = Vector3.zero;
@@ -2520,8 +2520,6 @@ public partial class Hd2EnemyBot : MonoBehaviour
             float reach = Random.Range(7f, BlitzRange - 1f);
             if (!FloorBelow(transform.position + dir * reach, out Vector3 floor))
                 continue;
-            if (!ClearFlight(floor))
-                continue;
             if (TryBlitz(floor, null, 1f))
             {
                 // Chain a second blitz once this one lands, if the bot is still close to base.
@@ -2538,32 +2536,56 @@ public partial class Hd2EnemyBot : MonoBehaviour
         spawnBurstAt = Time.time + 0.25f;
     }
 
-    // The blitz arc to the landing must be clear (the chest's path along the same arc
-    // TickTravel flies), or the bot would fly through a wall or a ledge.
-    bool ClearFlight(Vector3 landing)
+    // ---- Where a blitz may go ----
+    // A player can only blitz where their aim arc reaches: it stops at the first floor,
+    // ceiling or wall, and the body must fit at the landing. A bot picks its landing
+    // directly, so every blitz (TryBlitz, and again at launch) has to find an arc to it
+    // that is clear at chest height. The bot then flies that arc. The higher ones get it
+    // up over a ledge's lip; the top one is about as high as a player's aim arc bends.
+    static readonly float[] BlitzLifts = { 0f, 1f, 2f, 3f };
+    const float FlightRadius = 0.2f;
+    static readonly Collider[] landingTouch = new Collider[32];
+
+    bool FindFlight(Vector3 landing, Hd2GrindRail rail, out float hop)
     {
         Vector3 start = transform.position;
-        float hop = HopFor(start, landing);
+        hop = HopFor(start, landing);
+        // Walls are often a single face, so the back of a face blocks too.
+        bool previous = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        bool clear = false;
+        if (rail != null || FitsAt(landing))
+        {
+            float low = hop;
+            for (int i = 0; i < BlitzLifts.Length && !clear; i++)
+            {
+                hop = low + BlitzLifts[i];
+                clear = ClearFlight(start, landing, hop);
+            }
+        }
+
+        Physics.queriesHitBackfaces = previous;
+        return clear;
+    }
+
+    // The chest's path along the same arc TickTravel flies.
+    bool ClearFlight(Vector3 start, Vector3 landing, float hop)
+    {
         const int Steps = 8;
-        Vector3 previous = start + Vector3.up * 1.2f;
+        Vector3 previous = start + Vector3.up * ChestHeight;
         for (int step = 1; step <= Steps; step++)
         {
             float t = step / (float)Steps;
-            Vector3 next = Vector3.Lerp(start, landing, t) + Vector3.up * (4f * hop * t * (1f - t) + 1.2f);
+            Vector3 next = Vector3.Lerp(start, landing, t) + Vector3.up * (4f * hop * t * (1f - t) + ChestHeight);
             Vector3 delta = next - previous;
             float distance = delta.magnitude;
             if (distance > 0.001f)
             {
-                int count = Physics.SphereCastNonAlloc(previous, 0.25f, delta / distance, probeHits, distance, ~0, QueryTriggerInteraction.Ignore);
+                int count = Physics.SphereCastNonAlloc(previous, FlightRadius, delta / distance, probeHits, distance, ~0, QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < count; i++)
                 {
-                    Collider hit = probeHits[i].collider;
-                    if (hit == null || hit.transform.IsChildOf(transform))
-                        continue;
-                    if (hit.GetComponentInParent<Hd2SpawnField>() != null || hit.GetComponentInParent<Hd2EnemyBot>() != null
-                        || hit.GetComponentInParent<Hd2Locomotion>() != null || hit.GetComponentInParent<Hd2TeamButton>() != null)
-                        continue;
-                    return false;
+                    if (StopsFlight(probeHits[i].collider))
+                        return false;
                 }
             }
 
@@ -2571,6 +2593,36 @@ public partial class Hd2EnemyBot : MonoBehaviour
         }
 
         return true;
+    }
+
+    // Room for the body from the knees up, so it never lands in a wall or under a low roof.
+    bool FitsAt(Vector3 landing)
+    {
+        int count = Physics.OverlapCapsuleNonAlloc(landing + Vector3.up * 0.75f, landing + Vector3.up * 1.6f, FlightRadius, landingTouch, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            if (StopsFlight(landingTouch[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    // Solid parts of the map. Not bodies, loose guns, rails, or carts (BlocksRoute handles
+    // those), and not the spawn shields (TickTravel stops at one that is not ours).
+    bool StopsFlight(Collider hit)
+    {
+        if (hit == null || hit.transform.IsChildOf(transform) || Hd2DropShield.PassesBody(hit))
+            return false;
+        if (hit.attachedRigidbody != null && !hit.attachedRigidbody.isKinematic)
+            return false;
+        return hit.GetComponentInParent<Hd2SpawnField>() == null
+            && hit.GetComponentInParent<Hd2Health>() == null
+            && hit.GetComponentInParent<Hd2Locomotion>() == null
+            && hit.GetComponentInParent<Hd2TeamButton>() == null
+            && hit.GetComponentInParent<Hd2GrindRail>() == null
+            && hit.GetComponentInParent<Hd2Payload>() == null
+            && hit.GetComponentInParent<Hd2Water>() == null;
     }
 
     bool PointIsOurs(Hd2TeamButton point)
@@ -2652,7 +2704,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
 
         // Far from a point the other team holds: close in fast.
         if (!ours && gap > 9f && !blitzPending && meter != null && meter.Charges >= 1f
-            && FloorBelow(transform.position + to * Mathf.Min(gap - 2f, BlitzRange - 1f), out Vector3 floor) && ClearFlight(floor))
+            && FloorBelow(transform.position + to * Mathf.Min(gap - 2f, BlitzRange - 1f), out Vector3 floor))
             TryBlitz(floor, null, 1f);
     }
 
@@ -3892,6 +3944,16 @@ public partial class Hd2EnemyBot : MonoBehaviour
             return false;
         if (Hd2Payload.BlocksRoute(transform.position, landing))
             return false;
+        // Some callers ask every frame: after a blocked path, wait a moment before looking again.
+        if (Time.time < flightBlockedUntil && Time.frameCount != flightBlockedFrame)
+            return false;
+        if (!FindFlight(landing, rail, out _))
+        {
+            flightBlockedUntil = Time.time + 0.15f;
+            flightBlockedFrame = Time.frameCount;
+            return false;
+        }
+
         if (meter != null && !meter.TrySpend())
             return false;
 
@@ -3904,6 +3966,8 @@ public partial class Hd2EnemyBot : MonoBehaviour
     const float BlitzAimSeconds = 0.4f;
     bool blitzPending;
     float blitzLaunchAt;
+    float flightBlockedUntil;
+    int flightBlockedFrame;
     Vector3 pendingLanding;
     Hd2GrindRail pendingRail;
     float pendingSign;
@@ -3926,7 +3990,15 @@ public partial class Hd2EnemyBot : MonoBehaviour
         blitzPending = false;
         if (traveling || (health != null && health.IsDead))
             return;
-        LaunchTravel(pendingLanding, pendingRail, pendingSign);
+        // The bot moved while aiming. If its way is blocked now, it keeps the thrust.
+        if (!FindFlight(pendingLanding, pendingRail, out float hop))
+        {
+            if (meter != null)
+                meter.AddCharge();
+            return;
+        }
+
+        LaunchTravel(pendingLanding, pendingRail, pendingSign, hop);
     }
 
     // Arm out toward the landing while aiming: the arm on that side of the body.
@@ -3942,7 +4014,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             PoseArm(upper, fore, bone, pendingLanding, right ? 1f : -1f);
     }
 
-    void LaunchTravel(Vector3 landing, Hd2GrindRail rail, float sign)
+    void LaunchTravel(Vector3 landing, Hd2GrindRail rail, float sign, float hop)
     {
         grinding = false;
         grindRail = null;
@@ -3953,7 +4025,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             blitzSource.PlayOneShot(blitzSource.clip);
         travelStart = transform.position;
         travelEnd = landing;
-        travelHop = HopFor(travelStart, travelEnd);
+        travelHop = hop;
         PlayBlitzTrail();
         travelElapsed = 0f;
         travelRail = rail;
@@ -4010,7 +4082,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             {
                 Vector3 probe = transform.position + dir * 6f;
                 if (!FloorBelow(probe, out landing))
-                    landing = probe;
+                    continue;
             }
 
             flat = landing - transform.position;
