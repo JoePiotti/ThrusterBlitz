@@ -36,6 +36,7 @@ public class Hd2DropShield : MonoBehaviour
     static readonly RaycastHit[] groundHits = new RaycastHit[16];
     static int activeCount;
     static Mesh sharedBubble;
+    static Mesh roundBubble;
     static Mesh rippleMesh;
     static Material rippleMaterial;
     static Material smokeMaterial;
@@ -402,12 +403,11 @@ public class Hd2DropShield : MonoBehaviour
         bubble.localRotation = Quaternion.identity;
         bubble.localScale = Vector3.one * (ShieldRadius / parent);
         MeshFilter filter = bubble.GetComponent<MeshFilter>();
-        Mesh mesh = filter != null ? filter.sharedMesh : null;
-        if (mesh == null)
-            mesh = bubbleMesh != null ? bubbleMesh : SharedBubble();
+        Mesh mesh = bubbleMesh != null ? bubbleMesh : SharedBubble();
         if (filter == null)
             filter = bubble.gameObject.AddComponent<MeshFilter>();
-        filter.sharedMesh = mesh;
+        // Drawn rounder than it is hit: the soccer ball seams would kink on the flat facets.
+        filter.sharedMesh = RoundBubble();
         MeshRenderer renderer = bubble.GetComponent<MeshRenderer>();
         if (renderer == null)
             renderer = bubble.gameObject.AddComponent<MeshRenderer>();
@@ -887,7 +887,15 @@ public class Hd2DropShield : MonoBehaviour
         return sharedBubble;
     }
 
-    public static Mesh CreateBubbleMesh()
+    static Mesh RoundBubble()
+    {
+        if (roundBubble == null)
+            roundBubble = CreateBubbleMesh(3);
+        return roundBubble;
+    }
+
+    /// <summary>A unit sphere from an icosahedron, each face split in four per level (80 faces at 1).</summary>
+    public static Mesh CreateBubbleMesh(int levels = 1)
     {
         var verts = new System.Collections.Generic.List<Vector3>(42);
         var tris = new System.Collections.Generic.List<int>(240);
@@ -913,20 +921,25 @@ public class Hd2DropShield : MonoBehaviour
         for (int i = 0; i < faces.Length; i++)
             tris.Add(faces[i]);
 
-        var mids = new System.Collections.Generic.Dictionary<long, int>(80);
-        var next = new System.Collections.Generic.List<int>(320);
-        for (int i = 0; i < tris.Count; i += 3)
+        var next = tris;
+        for (int level = 0; level < levels; level++)
         {
-            int a = tris[i];
-            int b = tris[i + 1];
-            int c = tris[i + 2];
-            int ab = Midpoint(mids, verts, a, b);
-            int bc = Midpoint(mids, verts, b, c);
-            int ca = Midpoint(mids, verts, c, a);
-            next.Add(a); next.Add(ab); next.Add(ca);
-            next.Add(b); next.Add(bc); next.Add(ab);
-            next.Add(c); next.Add(ca); next.Add(bc);
-            next.Add(ab); next.Add(bc); next.Add(ca);
+            var mids = new System.Collections.Generic.Dictionary<long, int>(80);
+            next = new System.Collections.Generic.List<int>(tris.Count * 4);
+            for (int i = 0; i < tris.Count; i += 3)
+            {
+                int a = tris[i];
+                int b = tris[i + 1];
+                int c = tris[i + 2];
+                int ab = Midpoint(mids, verts, a, b);
+                int bc = Midpoint(mids, verts, b, c);
+                int ca = Midpoint(mids, verts, c, a);
+                next.Add(a); next.Add(ab); next.Add(ca);
+                next.Add(b); next.Add(bc); next.Add(ab);
+                next.Add(c); next.Add(ca); next.Add(bc);
+                next.Add(ab); next.Add(bc); next.Add(ca);
+            }
+            tris = next;
         }
 
         var mesh = new Mesh();
