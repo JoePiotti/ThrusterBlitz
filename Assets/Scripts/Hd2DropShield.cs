@@ -9,6 +9,8 @@ using UnityEngine.InputSystem;
 public class Hd2DropShield : MonoBehaviour
 {
     public const float ShieldRadius = 3f;
+    // Cells in the drawn pattern: 10 x this x this + 2.
+    const int PatternDetail = 3;
     public const float ShieldSeconds = 15f;
     public const float ShieldHealth = 300f;
     public const float EmitterLimit = 60f;
@@ -890,12 +892,117 @@ public class Hd2DropShield : MonoBehaviour
     static Mesh RoundBubble()
     {
         if (roundBubble == null)
-            roundBubble = CreateBubbleMesh(3);
+            roundBubble = CreatePatternMesh(PatternDetail);
         return roundBubble;
     }
 
-    /// <summary>A unit sphere from an icosahedron, each face split in four per level (80 faces at 1).</summary>
-    public static Mesh CreateBubbleMesh(int levels = 1)
+    /// <summary>
+    /// The bubble as drawn: a smooth unit sphere carrying the soccer ball pattern for
+    /// HD2/SoccerShield, with 10 x detail x detail + 2 cells (12 pentagons, the rest hexagons).
+    /// Each cell is centered on a corner of a triangle net; a vertex's UV holds how near it is
+    /// to its triangle's three corners, scaled so the gap between the top two is the distance
+    /// to the seam in units of the radius.
+    /// </summary>
+    public static Mesh CreatePatternMesh(int detail)
+    {
+        Mesh seed = CreateBubbleMesh();
+        Vector3[] corners = seed.vertices; // The first 12 are the icosahedron's.
+        if (Application.isPlaying)
+            Destroy(seed);
+        else
+            DestroyImmediate(seed);
+
+        // Each net triangle is split again so the dome looks round.
+        int split = Mathf.Max(1, Mathf.CeilToInt(8f / detail));
+        var verts = new System.Collections.Generic.List<Vector3>();
+        var seams = new System.Collections.Generic.List<Vector3>();
+        var tris = new System.Collections.Generic.List<int>();
+        for (int f = 0; f < IcosahedronFaces.Length; f += 3)
+        {
+            Vector3 a = corners[IcosahedronFaces[f]];
+            Vector3 b = corners[IcosahedronFaces[f + 1]];
+            Vector3 c = corners[IcosahedronFaces[f + 2]];
+            for (int i = 0; i < detail; i++)
+            {
+                for (int j = 0; j < detail - i; j++)
+                {
+                    AddCellTriangle(a, b, c, new Vector2(i, j) / detail, 1f / detail, split, verts, seams, tris);
+                    if (j < detail - i - 1)
+                        AddCellTriangle(a, b, c, new Vector2(i + 1, j + 1) / detail, -1f / detail, split, verts, seams, tris);
+                }
+            }
+        }
+
+        var mesh = new Mesh();
+        mesh.name = "DropShieldPattern";
+        if (verts.Count > 65000)
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.SetVertices(verts);
+        mesh.SetUVs(0, seams);
+        mesh.SetNormals(verts);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    // One triangle of the net: from a corner (its shares of face corners b and c), one step
+    // each way. A negative step is an upside-down triangle.
+    static void AddCellTriangle(Vector3 a, Vector3 b, Vector3 c, Vector2 corner, float step, int split,
+        System.Collections.Generic.List<Vector3> verts, System.Collections.Generic.List<Vector3> seams,
+        System.Collections.Generic.List<int> tris)
+    {
+        Vector3 p = OnFace(a, b, c, corner);
+        Vector3 q = OnFace(a, b, c, corner + new Vector2(step, 0f));
+        Vector3 r = OnFace(a, b, c, corner + new Vector2(0f, step));
+        float half = (Vector3.Distance(p, q) + Vector3.Distance(q, r) + Vector3.Distance(r, p)) / 6f;
+        int first = verts.Count;
+        for (int i = 0; i <= split; i++)
+        {
+            for (int j = 0; j <= split - i; j++)
+            {
+                float u = (float)i / split;
+                float v = (float)j / split;
+                verts.Add(OnFace(a, b, c, corner + new Vector2(u, v) * step));
+                seams.Add(new Vector3(1f - u - v, u, v) * half);
+            }
+        }
+
+        int row = first;
+        for (int i = 0; i < split; i++)
+        {
+            int length = split - i + 1;
+            for (int j = 0; j < length - 1; j++)
+            {
+                tris.Add(row + j); tris.Add(row + length + j); tris.Add(row + j + 1);
+                if (j < length - 2)
+                {
+                    tris.Add(row + j + 1); tris.Add(row + length + j); tris.Add(row + length + j + 1);
+                }
+            }
+
+            row += length;
+        }
+    }
+
+    // A point of an icosahedron face on the sphere. Going by angle keeps the cells close to
+    // one size; a straight projection would shrink them toward the face's corners. The turn
+    // puts a pentagon on top of the dome.
+    static Vector3 OnFace(Vector3 a, Vector3 b, Vector3 c, Vector2 share)
+    {
+        const float edge = 1.1071487f;
+        Vector3 d = (a * Mathf.Sin((1f - share.x - share.y) * edge) + b * Mathf.Sin(share.x * edge) + c * Mathf.Sin(share.y * edge)).normalized;
+        return new Vector3(d.x * 0.850651f - d.y * 0.525731f, d.x * 0.525731f + d.y * 0.850651f, d.z);
+    }
+
+    static readonly int[] IcosahedronFaces =
+    {
+        0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11,
+        1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+        3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9,
+        4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1
+    };
+
+    public static Mesh CreateBubbleMesh()
     {
         var verts = new System.Collections.Generic.List<Vector3>(42);
         var tris = new System.Collections.Generic.List<int>(240);
@@ -911,35 +1018,23 @@ public class Hd2DropShield : MonoBehaviour
         };
         for (int i = 0; i < seed.Length; i++)
             verts.Add(seed[i].normalized);
-        int[] faces =
-        {
-            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11,
-            1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
-            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9,
-            4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1
-        };
-        for (int i = 0; i < faces.Length; i++)
-            tris.Add(faces[i]);
+        for (int i = 0; i < IcosahedronFaces.Length; i++)
+            tris.Add(IcosahedronFaces[i]);
 
-        var next = tris;
-        for (int level = 0; level < levels; level++)
+        var mids = new System.Collections.Generic.Dictionary<long, int>(80);
+        var next = new System.Collections.Generic.List<int>(320);
+        for (int i = 0; i < tris.Count; i += 3)
         {
-            var mids = new System.Collections.Generic.Dictionary<long, int>(80);
-            next = new System.Collections.Generic.List<int>(tris.Count * 4);
-            for (int i = 0; i < tris.Count; i += 3)
-            {
-                int a = tris[i];
-                int b = tris[i + 1];
-                int c = tris[i + 2];
-                int ab = Midpoint(mids, verts, a, b);
-                int bc = Midpoint(mids, verts, b, c);
-                int ca = Midpoint(mids, verts, c, a);
-                next.Add(a); next.Add(ab); next.Add(ca);
-                next.Add(b); next.Add(bc); next.Add(ab);
-                next.Add(c); next.Add(ca); next.Add(bc);
-                next.Add(ab); next.Add(bc); next.Add(ca);
-            }
-            tris = next;
+            int a = tris[i];
+            int b = tris[i + 1];
+            int c = tris[i + 2];
+            int ab = Midpoint(mids, verts, a, b);
+            int bc = Midpoint(mids, verts, b, c);
+            int ca = Midpoint(mids, verts, c, a);
+            next.Add(a); next.Add(ab); next.Add(ca);
+            next.Add(b); next.Add(bc); next.Add(ab);
+            next.Add(c); next.Add(ca); next.Add(bc);
+            next.Add(ab); next.Add(bc); next.Add(ca);
         }
 
         var mesh = new Mesh();
