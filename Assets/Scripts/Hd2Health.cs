@@ -113,6 +113,7 @@ public class Hd2Health : MonoBehaviour
             BlastScale = armedBlastScale;
         }
 
+        bool blast = blastArmed;
         blastArmed = false;
         if (playerShot)
             PlayPlayerHit();
@@ -138,7 +139,7 @@ public class Hd2Health : MonoBehaviour
 
         Hd2NetPlayer net = GetComponent<Hd2NetPlayer>();
         if (net != null)
-            net.RelayHit(amount, killerTeam, hitter);
+            net.RelayHit(amount, killerTeam, hitter, LastHitPoint, blast, armedBlast);
     }
 
     public Transform LastAttacker { get; set; }

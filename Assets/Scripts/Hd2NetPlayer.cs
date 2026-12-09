@@ -7,8 +7,11 @@ using UnityEngine;
 ///
 /// Online the server runs the bots (Hd2EnemyBot) and spawns one of these for each
 /// (IsBot): the server sends the bot's pose, guns, shots and whether it stands, and every
-/// headset shows it like a player. A headset's hit on a bot goes to the server, which
-/// damages the real bot; a bot's hit on a player goes to that player's headset.
+/// headset shows it like a player.
+///
+/// Damage only comes from the server. A headset reports the hits its own shots make, through
+/// its own body here; the server checks each against the shots and positions it saw
+/// (Hd2HitCheck), then damages the real bot or tells the victim's headset.
 /// </summary>
 public class Hd2NetPlayer : NetworkBehaviour
 {
@@ -73,6 +76,17 @@ public class Hd2NetPlayer : NetworkBehaviour
     public bool ReportedAlive { get; private set; } = true;
     public int ReportedRound { get; private set; }
     bool shownAlive = true;
+
+    // Server only: what this player did lately, to check the hits they report and take.
+    readonly Hd2HitCheck hitCheck = new Hd2HitCheck();
+    readonly System.Collections.Generic.Dictionary<uint, float> hurtBy = new System.Collections.Generic.Dictionary<uint, float>();
+    int creditedKills;
+    float lastAliveAt;
+    int refusedHits;
+    float nextRefusalLog;
+    /// <summary>Server: reported hits from this player it has approved and refused.</summary>
+    public int ApprovedHits { get; private set; }
+    public int RefusedHits => refusedHits;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -241,7 +255,7 @@ public class Hd2NetPlayer : NetworkBehaviour
         RPC_SetIdentity(Hd2Identity.Name, Hd2Identity.Clan);
     }
 
-    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority, TickAligned = false)]
     void RPC_SetIdentity(string name, string clan)
     {
         // The server checks again, so a modified client cannot get past the rules.
@@ -311,7 +325,7 @@ public class Hd2NetPlayer : NetworkBehaviour
         RPC_Pickup(id);
     }
 
-    [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+    [Rpc(RpcSources.InputAuthority, RpcTargets.All, TickAligned = false)]
     void RPC_Pickup(int id)
     {
         if (Object.HasInputAuthority)
@@ -342,7 +356,7 @@ public class Hd2NetPlayer : NetworkBehaviour
         RPC_BotShot(side, (byte)GunId(hand), origin, direction, aim, charged, pattern);
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
     void RPC_BotShot(byte side, byte gunId, Vector3 origin, Vector3 direction, Vector3 aim, NetworkBool charged, byte pattern)
     {
         // The server's bot already fired the real shot.
@@ -351,13 +365,18 @@ public class Hd2NetPlayer : NetworkBehaviour
         PlayShot(side, gunId, origin, direction, aim, charged, pattern);
     }
 
-    [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+    [Rpc(RpcSources.InputAuthority, RpcTargets.All, TickAligned = false)]
     void RPC_Shot(byte side, byte gunId, Vector3 origin, Vector3 direction, Vector3 aim, NetworkBool charged, byte pattern)
     {
         // The shooter already fired the real shot.
         if (Object.HasInputAuthority)
             return;
         PlayShot(side, gunId, origin, direction, aim, charged, pattern);
+        if (!Object.HasStateAuthority || IsBot || Time.unscaledTime - lastAliveAt > 0.5f)
+            return;
+        GameObject shown = side == 1 ? gunR : gunL;
+        if (shown != null)
+            hitCheck.NoteShot(side, gunId, shown.GetComponentInChildren<IHd2NetGun>(true), charged, origin, direction, Time.unscaledTime);
     }
 
     void PlayShot(byte side, byte gunId, Vector3 origin, Vector3 direction, Vector3 aim, bool charged, byte pattern)
@@ -386,28 +405,68 @@ public class Hd2NetPlayer : NetworkBehaviour
     public int PlayerId => Object != null && Object.IsValid ? Object.InputAuthority.PlayerId : -1;
 
     /// <summary>
-    /// This body took a hit here (its Hd2Health). A player's body: their headset takes it.
-    /// A bot's body: the server's bot takes it. hitter is who fired.
+    /// This body took a hit here (its Hd2Health). On a headset only its own shots hit others,
+    /// so it reports the hit to the server, which decides. On the server only its bots' shots
+    /// do, and those count. hitter is who fired, at is where it landed, and center is where
+    /// it went off when it was a blast.
     /// </summary>
-    public void RelayHit(float amount, Hd2Team killerTeam, Transform hitter)
+    public void RelayHit(float amount, Hd2Team killerTeam, Transform hitter, Vector3 at, bool blast, Vector3 center)
     {
-        if (amount <= 0f || Object == null || !Object.IsValid)
+        if (amount <= 0f || Object == null || !Object.IsValid || Object.HasInputAuthority)
             return;
-        uint shooter = ShooterId(hitter);
-        if (IsBot)
+        if (!Object.HasStateAuthority)
         {
-            if (!Object.HasStateAuthority)
-                RPC_BotHit(amount, shooter);
+            if (Mine != null && Mine != this)
+                Mine.RPC_ReportHit(NetId, amount, at, blast, center);
             return;
         }
 
-        if (Object.HasInputAuthority)
+        if (IsBot)
             return;
         // Where the shot came from and landed, for the victim's red line to their killer.
-        Hd2Health shown = GetComponent<Hd2Health>();
-        bool fresh = shown != null && Time.time - shown.KillLineTime <= 0.05f;
-        Vector3 from = fresh ? shown.LastShotOrigin : Vector3.zero;
-        Vector3 at = fresh ? shown.LastHitPoint : Vector3.zero;
+        bool fresh = proxyHealth != null && Time.time - proxyHealth.KillLineTime <= 0.05f;
+        TellVictim(amount, killerTeam, ShooterId(hitter), fresh ? proxyHealth.LastShotOrigin : Vector3.zero, fresh ? at : Vector3.zero);
+    }
+
+    // A headset's shot hit someone. This runs on the shooter's own body, which only they can
+    // call, so a hit cannot be reported in another player's name.
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority, TickAligned = false)]
+    void RPC_ReportHit(uint victim, float amount, Vector3 at, NetworkBool blast, Vector3 center)
+    {
+        Hd2NetPlayer body = WithId(victim);
+        // Gone, down, or on our side: nothing to check.
+        if (IsBot || body == null || body == this || !body.ReportedAlive || body.team == team && team != Hd2Team.None)
+            return;
+
+        float rtt = (float)Runner.GetPlayerRtt(Object.InputAuthority);
+        if (!hitCheck.Approve(body.hitCheck, victim, body.transform, amount, at, blast, center, rtt, Time.unscaledTime, out Vector3 from, out string why))
+        {
+            RefuseHit(body, amount, why);
+            return;
+        }
+
+        ApprovedHits++;
+        if (body.IsBot)
+            body.HitBot(amount, this);
+        else
+            body.TellVictim(amount, team, NetId, from, at);
+    }
+
+    // A few refusals are lag. A player who piles them up is worth a look.
+    void RefuseHit(Hd2NetPlayer victim, float amount, string why)
+    {
+        refusedHits++;
+        if (Time.unscaledTime < nextRefusalLog)
+            return;
+        nextRefusalLog = Time.unscaledTime + 1f;
+        Debug.LogWarning("Hd2 refused a hit by " + DisplayName + " on " + victim.DisplayName + " for " + amount + ": " + why
+            + " (" + refusedHits + " refused, " + ApprovedHits + " approved)");
+    }
+
+    // Server: this player's headset takes the damage.
+    void TellVictim(float amount, Hd2Team killerTeam, uint shooter, Vector3 from, Vector3 at)
+    {
+        hurtBy[shooter] = Time.unscaledTime;
         RPC_TakeHit(amount, (int)killerTeam, shooter, from, at);
     }
 
@@ -424,26 +483,32 @@ public class Hd2NetPlayer : NetworkBehaviour
         return Mine != null ? Mine.NetId : 0u;
     }
 
-    // A headset hit the server's bot.
-    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    void RPC_BotHit(float amount, uint shooter)
+    // Server: an approved hit on this body's bot.
+    void HitBot(float amount, Hd2NetPlayer from)
     {
         if (bot == null || botHealth == null || !bot.isActiveAndEnabled || botHealth.IsDead)
             return;
-        Hd2NetPlayer from = WithId(shooter);
-        if (from != null && from.team == team)
-            return;
-        if (from != null)
-            botHealth.LastAttacker = from.transform;
+        botHealth.LastAttacker = from.transform;
         botHealth.ApplyHit(amount, false);
-        if (botHealth.IsDead && from != null && !from.IsBot)
-            from.RPC_CreditKill(NetId);
+        if (botHealth.IsDead)
+            from.CreditKill(NetId);
+    }
+
+    // Server: the kills it has seen this player make. Their headset cannot claim more.
+    void CreditKill(uint victim)
+    {
+        creditedKills++;
+        RPC_CreditKill(victim);
     }
 
     // The victim's headset reports who killed them; the server tells that shooter's headset.
-    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority, TickAligned = false)]
     void RPC_ReportKill(uint shooter, int killerTeam)
     {
+        // Only someone whose hit the server passed on just now can have made the kill.
+        if (!hurtBy.TryGetValue(shooter, out float hurtAt) || Time.unscaledTime - hurtAt > 3f)
+            return;
+        hurtBy.Clear();
         Hd2NetPlayer killer = WithId(shooter);
         if (killer == this)
             killer = null;
@@ -456,10 +521,10 @@ public class Hd2NetPlayer : NetworkBehaviour
         if (killer.IsBot)
             Hd2MatchStats.NoteRemoteKill(killer.botHealth, proxyHealth);
         else
-            killer.RPC_CreditKill(NetId);
+            killer.CreditKill(NetId);
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority, TickAligned = false)]
     void RPC_CreditKill(uint victim)
     {
         Hd2Locomotion player = UnityEngine.Object.FindFirstObjectByType<Hd2Locomotion>();
@@ -560,10 +625,10 @@ public class Hd2NetPlayer : NetworkBehaviour
         RPC_SetStats(kills, deaths, streak, score);
     }
 
-    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority, TickAligned = false)]
     void RPC_SetStats(int kills, int deaths, int streak, int score)
     {
-        NetKills = Mathf.Max(0, kills);
+        NetKills = Mathf.Clamp(kills, 0, creditedKills);
         NetDeaths = Mathf.Max(0, deaths);
         NetStreak = Mathf.Max(0, streak);
         NetScore = Mathf.Max(0, score);
@@ -679,6 +744,7 @@ public class Hd2NetPlayer : NetworkBehaviour
         Transform right = bot.RightHand;
         Vector3 feet = root.position;
         transform.SetPositionAndRotation(feet, Quaternion.Euler(0f, root.eulerAngles.y, 0f));
+        hitCheck.NotePose(feet, Time.unscaledTime);
         HoldPose(left, feet, out Vector3 leftAt, out Quaternion leftTurn);
         HoldPose(right, feet, out Vector3 rightAt, out Quaternion rightTurn);
         RPC_BotPose(
@@ -694,7 +760,7 @@ public class Hd2NetPlayer : NetworkBehaviour
             round);
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
     void RPC_BotPose(
         Vector3 feet,
         float yaw,
@@ -712,7 +778,7 @@ public class Hd2NetPlayer : NetworkBehaviour
         TakePose(feet, yaw, leftPosition, leftRotation, rightPosition, rightRotation, leftWeapon, rightWeapon, alive, round);
     }
 
-    [Rpc(RpcSources.InputAuthority, RpcTargets.All)]
+    [Rpc(RpcSources.InputAuthority, RpcTargets.All, TickAligned = false)]
     void RPC_SubmitPose(
         Vector3 feet,
         float yaw,
@@ -748,6 +814,13 @@ public class Hd2NetPlayer : NetworkBehaviour
         {
             ReportedRound = round;
             ReportedAlive = alive;
+        }
+
+        if (Object.HasStateAuthority)
+        {
+            hitCheck.NotePose(feet, Time.unscaledTime);
+            if (ReportedAlive)
+                lastAliveAt = Time.unscaledTime;
         }
 
         transform.SetPositionAndRotation(feet, Quaternion.Euler(0f, yaw, 0f));
@@ -1015,7 +1088,8 @@ public class Hd2NetPlayer : NetworkBehaviour
         }
     }
 
-    [Rpc(RpcSources.All, RpcTargets.InputAuthority)]
+    // Only the server may send this: damage it approved, or its own bots' shots.
+    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority, TickAligned = false)]
     void RPC_TakeHit(float amount, int killerTeam, uint shooter, Vector3 from, Vector3 at)
     {
         Hd2Locomotion player = UnityEngine.Object.FindFirstObjectByType<Hd2Locomotion>();

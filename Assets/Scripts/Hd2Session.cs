@@ -11,8 +11,9 @@ using UnityEngine.SceneManagement;
 /// Online rooms. Each room is one Fusion server playing one game mode on one map (Rooms).
 /// A server process runs one room, picked with -hd2Room name on its command line (or
 /// HD2 > Server Room in the Editor); run one server per room, each on its own port
-/// (-hd2Port). The server loads the room's map and stays there; clients join a room by
-/// name from the title. A body is spawned only after the client has loaded the map.
+/// (-hd2Port). The server loads the room's map and stays there, reloading it for a fresh
+/// match each time one ends; clients join a room by name from the title. A body is
+/// spawned only after the client has loaded the map.
 /// </summary>
 public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 {
@@ -750,8 +751,13 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 
     public void Close()
     {
+        // The room outlives its matches.
         if (mode == GameMode.Server)
+        {
+            NextMatch();
             return;
+        }
+
         if (closing)
             return;
         closing = true;
@@ -766,6 +772,37 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         SceneManager.LoadScene("Title");
+    }
+
+    // Server: the match is over and its players have gone back to their ships. Loads the map
+    // again, which resets the score, bots, pickups and night roll. Anyone who joined in
+    // the meantime reloads with it, and gets a new body once their map is ready.
+    void NextMatch()
+    {
+        if (!sceneReady || runner == null || !runner.IsRunning)
+            return;
+        sceneReady = false;
+        for (int i = 0; i < bodies.Count; i++)
+        {
+            if (bodies[i].body != null)
+                runner.Despawn(bodies[i].body);
+        }
+
+        for (int i = 0; i < botBodies.Count; i++)
+        {
+            if (botBodies[i] != null)
+                runner.Despawn(botBodies[i]);
+        }
+
+        if (Hd2NetMatch.Current != null)
+            runner.Despawn(Hd2NetMatch.Current.Object);
+        bodies.Clear();
+        botBodies.Clear();
+        spawnedPlayers.Clear();
+        ready.Clear();
+        spawnCount = 0;
+        Debug.Log("Hd2 room " + room.Name + " starts a new match");
+        runner.LoadScene(SceneRef.FromIndex(SceneManager.GetActiveScene().buildIndex), LoadSceneMode.Single);
     }
 
     public void OnSceneLoadDone(NetworkRunner runner)
@@ -854,5 +891,9 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList) { }
     public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
     public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
-    public void OnSceneLoadStart(NetworkRunner runner) { }
+    public void OnSceneLoadStart(NetworkRunner runner)
+    {
+        // Also when the server starts a new match: ask for a body only once the map is back.
+        sceneReady = false;
+    }
 }

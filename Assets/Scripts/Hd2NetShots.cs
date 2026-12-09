@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// A gun that can replay a shot another player fired online. The replay is cosmetic:
 /// the bolt, rocket, orb or beam, its flash and its sound, with no damage. Damage reaches
-/// the victim through Hd2NetPlayer's hit message from the shooter's own headset.
+/// the victim once the server approves the hit the shooter's headset reports (Hd2HitCheck).
 /// </summary>
 public interface IHd2NetGun
 {
