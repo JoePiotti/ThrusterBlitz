@@ -334,6 +334,8 @@ public class Hd2Locomotion : MonoBehaviour
         }
     }
     public bool IsThrusting => thrusting;
+    /// <summary>The thrusters are burning for a jump (not the fall after it).</summary>
+    public bool IsJumpThrusting => jumpBoosting;
     public bool PassingFront { get; set; }
 
     /// <summary>
@@ -511,6 +513,8 @@ public class Hd2Locomotion : MonoBehaviour
         CreatePreview();
         if (GetComponent<Hd2Hud>() == null)
             gameObject.AddComponent<Hd2Hud>();
+        if (GetComponent<Hd2ComfortVignette>() == null)
+            gameObject.AddComponent<Hd2ComfortVignette>();
         CreateGrindLoop();
         CreateWalkLoop();
         CreateLandSound();

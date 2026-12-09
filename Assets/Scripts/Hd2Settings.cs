@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Player options saved on the headset: the five volume sliders, turning, and whether
-/// background music plays during matches (Hd2Music).
+/// Player options saved on the headset: the five volume sliders, turning, the thrust
+/// vignette (Hd2ComfortVignette), and whether background music plays during matches (Hd2Music).
 /// Controls, microphone mode and weapon (grip) angle live in Hd2ControlMap; the HUD side in
 /// Hd2Hud; name and clan tag in Hd2Identity.
 /// </summary>
@@ -24,10 +24,11 @@ public static class Hd2Settings
     public const float SmoothTurnSpeed = 120f;
 
     static readonly string[] volumeKeys = { "Hd2VolMaster", "Hd2VolGame", "Hd2VolAnnouncer", "Hd2VolMusic", "Hd2VolVoice" };
-    static readonly float[] volumeDefaults = { 1f, 1f, 1f, 0.8f, 1f };
+    static readonly float[] volumeDefaults = { 1f, 1f, 1f, 0.25f, 1f };
     static readonly string[] volumeLabels = { "Master", "Game", "Announcer", "Music", "Voice Chat" };
     const string SmoothTurnKey = "Hd2SmoothTurn";
     const string SnapAngleKey = "Hd2SnapAngle";
+    const string ThrustVignetteKey = "Hd2ThrustVignette";
     const string BackgroundMusicKey = "Hd2BackgroundMusic";
 
     static float[] volumes;
@@ -35,6 +36,7 @@ public static class Hd2Settings
     static bool smoothTurn;
     static float snapAngle = 45f;
     static bool backgroundMusic = true;
+    static bool thrustVignette;
 
     /// <summary>Raised after any setting here changes.</summary>
     public static event System.Action Changed;
@@ -77,6 +79,26 @@ public static class Hd2Settings
                 return;
             smoothTurn = value;
             PlayerPrefs.SetInt(SmoothTurnKey, value ? 1 : 0);
+            PlayerPrefs.Save();
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Comfort: darken the edge of the view while thrusting. Off unless the player opts in.</summary>
+    public static bool ThrustVignette
+    {
+        get
+        {
+            Load();
+            return thrustVignette;
+        }
+        set
+        {
+            Load();
+            if (thrustVignette == value)
+                return;
+            thrustVignette = value;
+            PlayerPrefs.SetInt(ThrustVignetteKey, value ? 1 : 0);
             PlayerPrefs.Save();
             Changed?.Invoke();
         }
@@ -132,6 +154,7 @@ public static class Hd2Settings
         for (int i = 0; i < VolumeCount; i++)
             volumes[i] = Mathf.Clamp01(PlayerPrefs.GetFloat(volumeKeys[i], volumeDefaults[i]));
         smoothTurn = PlayerPrefs.GetInt(SmoothTurnKey, 0) == 1;
+        thrustVignette = PlayerPrefs.GetInt(ThrustVignetteKey, 0) == 1;
         backgroundMusic = PlayerPrefs.GetInt(BackgroundMusicKey, 1) == 1;
         snapAngle = Mathf.Clamp(PlayerPrefs.GetFloat(SnapAngleKey, 45f), SnapAngleMin, SnapAngleMax);
     }

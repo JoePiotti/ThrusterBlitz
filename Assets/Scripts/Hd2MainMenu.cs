@@ -125,6 +125,8 @@ public class Hd2MainMenu : MonoBehaviour
     // options
     Image smoothBox;
     Image smoothCheck;
+    Image vignetteBox;
+    Image vignetteCheck;
     readonly Image[] micImages = new Image[3];
     readonly Image[] hudImages = new Image[3];
 
@@ -1178,7 +1180,7 @@ public class Hd2MainMenu : MonoBehaviour
         }
 
         y -= 10f;
-        Section(page, "Turning", y);
+        Section(page, "Turning and comfort", y);
         y -= 44f;
         var label = MakeText(page, "Smooth turning", 26, TextAnchor.MiddleLeft, Color.white);
         Place(label.rectTransform, 0f, y, 280f, 52f);
@@ -1196,6 +1198,18 @@ public class Hd2MainMenu : MonoBehaviour
             () => Mathf.InverseLerp(Hd2Settings.SnapAngleMin, Hd2Settings.SnapAngleMax, Hd2Settings.SnapAngle),
             t => Hd2Settings.SnapAngle = Mathf.Lerp(Hd2Settings.SnapAngleMin, Hd2Settings.SnapAngleMax, t),
             () => Hd2Settings.SnapAngle.ToString("0") + "°" + (Hd2Settings.SmoothTurn ? " (off)" : ""));
+        y -= 62f;
+        var vignette = MakeText(page, "Thrust vignette", 26, TextAnchor.MiddleLeft, Color.white);
+        Place(vignette.rectTransform, 0f, y, 280f, 52f);
+        var vignetteRow = MakeImage(page, new Color(0f, 0f, 0f, 0f));
+        Place(vignetteRow.rectTransform, 300f, y, 640f, 52f);
+        vignetteBox = MakeImage(vignetteRow.rectTransform, OffColor);
+        Place(vignetteBox.rectTransform, 0f, 0f, 52f, 52f);
+        vignetteCheck = MakeImage(vignetteBox.rectTransform, Color.white);
+        Place(vignetteCheck.rectTransform, 14f, -14f, 24f, 24f);
+        var vignetteText = MakeText(vignetteRow.rectTransform, "Darkens the edge of the view while thrusting", 22, TextAnchor.MiddleLeft, HintColor);
+        Place(vignetteText.rectTransform, 66f, 0f, 570f, 52f);
+        clicks.Add(new Click { rect = vignetteRow.rectTransform, action = () => Hd2Settings.ThrustVignette = !Hd2Settings.ThrustVignette });
         y -= 72f;
 
         Section(page, "Weapons, microphone and HUD", y);
@@ -1288,6 +1302,12 @@ public class Hd2MainMenu : MonoBehaviour
         {
             smoothBox.color = Hd2Settings.SmoothTurn ? OnColor : OffColor;
             smoothCheck.enabled = Hd2Settings.SmoothTurn;
+        }
+
+        if (vignetteBox != null)
+        {
+            vignetteBox.color = Hd2Settings.ThrustVignette ? OnColor : OffColor;
+            vignetteCheck.enabled = Hd2Settings.ThrustVignette;
         }
 
         for (int i = 0; i < micImages.Length; i++)
