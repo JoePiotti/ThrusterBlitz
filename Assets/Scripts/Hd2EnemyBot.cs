@@ -297,6 +297,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
     bool traveling;
     public bool IsBlitzing => traveling;
 
+    /// <summary>Off the ground (a jump, a blitz or a fall) and not on a rail. Thrust does not refill then.</summary>
+    public bool IsInAir => !grinding && (traveling || jumpBoosting || airborneTime > 0.15f);
+
     public bool OnRail(Hd2GrindRail rail)
     {
         return grinding && grindRail == rail;
@@ -2183,16 +2186,22 @@ public partial class Hd2EnemyBot : MonoBehaviour
         Vector3 flat = to;
         flat.y = 0f;
         float distance = flat.magnitude;
-        if (!traveling && distance > 0.05f)
-            Face(flat);
-
         bool clear = eye != null && distance > 0.4f && distance < 32f && !Blocked(eye.position, to.normalized, to.magnitude, huntTarget);
+        // Close and in sight: circle and fight. Otherwise walk the baked route round walls
+        // (straight at the foe when the scene has no map), facing the way it goes until the foe shows.
+        Vector3 routed = flat;
+        bool route = !traveling && !grinding && !(distance < 6f && clear) && RouteToward(huntTarget.position, out routed);
+        if (!traveling && distance > 0.05f)
+            Face(route && !clear ? routed : flat);
+
         AimAt(CombatAimPoint(huntTarget), true);
         Shoot(clear);
         if (!traveling && !grinding)
         {
             Vector3 forward = distance > 0.05f ? flat / distance : transform.forward;
-            if (distance < 6f)
+            if (route)
+                moveDir = routed;
+            else if (distance < 6f)
             {
                 float side = (spawnSlot & 1) == 0 ? 1f : -1f;
                 moveDir = (forward * 0.25f + Vector3.Cross(Vector3.up, forward) * side).normalized;
@@ -2203,7 +2212,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
         }
 
         if (!traveling && !grinding)
-            JitterCombatMove(flat);
+            JitterCombatMove(route ? routed : flat);
         StyleMove(huntTarget, flat, distance);
         BackUpFrom(huntTarget.position + Vector3.up * 1.1f);
         TryMountPlatform();
@@ -4175,6 +4184,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
             moveDir = Vector3.zero;
         moveDir = StayOnMap(moveDir);
         moveDir = StayInShelter(moveDir);
+        // Payload modes plan their own routes around carts; everywhere else, slide along a wall met head-on.
+        if (payloadRole == Hd2PayloadRole.None && !Hd2PayloadRace.Present)
+            moveDir = AroundWall(moveDir);
         moveDir = Hd2Payload.SteerBot(transform.position, moveDir);
         // Before the gates open the spawn shields stop everyone. A bot that kept walking
         // pressed into the shield and ended up standing on its bottom edge out over the

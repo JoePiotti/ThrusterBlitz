@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// Segmented thrust bar drawn under the pointer target. No HUD.
 /// Starts at 3 charges. A blitz spends one whole block. A jump spends a fraction of a block.
-/// A missing block returns over rechargeSeconds unless that body is sprinting.
+/// A missing block returns over rechargeSeconds unless that body is sprinting or in the air.
 /// Filling a whole bar plays the restore sound once. A kill adds one immediately, even while sprinting.
 /// Pickups can later raise the maximum to 5 and refill.
 /// </summary>
@@ -56,7 +56,10 @@ public class Hd2ThrustMeter : MonoBehaviour
         var bot = GetComponent<Hd2EnemyBot>();
         bool sprinting = (locomotion != null && locomotion.IsSprinting)
             || (bot != null && bot.IsSprinting);
-        if (!sprinting && charges < maxCharges)
+        // No refill in the air, so repeated jumps run the bar down. Grinding a rail still refills.
+        bool inAir = (locomotion != null && locomotion.IsInAir && !locomotion.IsGrinding)
+            || (bot != null && bot.IsInAir);
+        if (!sprinting && !inAir && charges < maxCharges)
         {
             charges = Mathf.Min(maxCharges, charges + Time.deltaTime / Mathf.Max(0.01f, rechargeSeconds));
             Refresh();

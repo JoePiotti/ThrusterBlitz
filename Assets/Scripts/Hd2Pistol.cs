@@ -130,7 +130,7 @@ public class Hd2Pistol : MonoBehaviour, IHd2NetGun
         restLocalRotation = transform.localRotation;
         rounds = magazineSize;
 
-        shotClip = Resources.Load<AudioClip>("Audio/PistolPew"); // trying "pistol pew" (was Audio/PistolShot)
+        shotClip = Resources.Load<AudioClip>("Audio/PistolPewShort"); // trying "pistol pew short" (was Audio/PistolPew, before that Audio/PistolShot)
         chargedShotClip = Resources.Load<AudioClip>("Audio/ChargedPistolShot");
         chargeClip = Resources.Load<AudioClip>("Audio/PistolCharge");
         reloadClip = Resources.Load<AudioClip>("Audio/PistolReload");

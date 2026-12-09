@@ -494,7 +494,7 @@ public class Hd2Health : MonoBehaviour
             playerHitSource.dopplerLevel = 0f;
         }
 
-        playerHitSource.PlayOneShot(playerHitClip);
+        playerHitSource.PlayOneShot(playerHitClip, 2f);
     }
 
     static AudioClip killWhackClip;
