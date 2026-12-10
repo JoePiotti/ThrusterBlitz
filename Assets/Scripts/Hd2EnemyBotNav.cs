@@ -27,7 +27,7 @@ public partial class Hd2EnemyBot
     float wallSideUntil;
 
     /// <summary>Flat direction to walk toward goal along the baked map. False with no map or no route.</summary>
-    bool RouteToward(Vector3 goal, out Vector3 dir)
+    bool RouteToward(Vector3 goal, out Vector3 dir, float cornerReached = NavCornerReached)
     {
         dir = Vector3.zero;
         if (!Hd2BotNav.Ready(gameObject.scene))
@@ -38,7 +38,7 @@ public partial class Hd2EnemyBot
         if (!navValid)
             return false;
 
-        while (navIndex < navCount - 1 && Horizontal(navCorners[navIndex]) < NavCornerReached)
+        while (navIndex < navCount - 1 && Horizontal(navCorners[navIndex]) < cornerReached)
             navIndex++;
 
         Vector3 to = Flat(navCorners[navIndex] - transform.position);

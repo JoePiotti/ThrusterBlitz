@@ -757,7 +757,7 @@ public class Hd2Hud : MonoBehaviour
             }
 
             bool race = Hd2PayloadRace.Present;
-            if (!shootout && !race && buttonA == null && buttonB == null && buttonC == null)
+            if (!shootout && !race && !Hd2KingOfTheHill.Playing && buttonA == null && buttonB == null && buttonC == null)
                 return;
 
             Transform parent = view != null ? view : transform;

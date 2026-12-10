@@ -14,9 +14,10 @@ using UnityEngine.SceneManagement;
 ///   Elimination:      Hd2Shootout, which adds Hd2Elimination
 ///   Control Point:    Hd2ControlPoint (teams are filled and placed as in Team Death Match,
 ///                     and every bot plays the objective)
+///   King of the Hill: Hd2KingOfTheHill, with the map's hills (Hd2Hill) under the mode's child
 ///   Capture the Flag: Hd2Shootout for now (no flag rules yet, so it plays as Team Death Match)
-/// The title screen sets Selected before loading the map. A map with only one mode child
-/// always plays that mode. A scene without a "Game Modes" object is left alone.
+/// The title screen sets Selected before loading the map. A map that has no child for it
+/// plays its first mode. A scene without a "Game Modes" object is left alone.
 /// </summary>
 public static class Hd2GameMode
 {
@@ -25,7 +26,8 @@ public static class Hd2GameMode
         TeamDeathmatch,
         Elimination,
         ControlPoint,
-        CaptureTheFlag
+        CaptureTheFlag,
+        KingOfTheHill
     }
 
     public const string NodesName = "Game Modes";
@@ -46,6 +48,7 @@ public static class Hd2GameMode
             case Mode.Elimination: return "Elimination";
             case Mode.ControlPoint: return "Control Point";
             case Mode.CaptureTheFlag: return "Capture the Flag";
+            case Mode.KingOfTheHill: return "King of the Hill";
             default: return "Team Death Match";
         }
     }
@@ -66,8 +69,8 @@ public static class Hd2GameMode
         if (nodes == null)
             return;
 
-        // A map with a single mode always plays it, whatever was selected.
-        if (nodes.childCount == 1)
+        // A map without the selected mode plays its first one.
+        if (nodes.childCount > 0 && nodes.Find(NodeName(Selected)) == null)
         {
             foreach (Mode only in System.Enum.GetValues(typeof(Mode)))
             {
@@ -109,6 +112,13 @@ public static class Hd2GameMode
                 PlayObjective();
                 if (chosen.GetComponent<Hd2ControlPoint>() == null)
                     chosen.gameObject.AddComponent<Hd2ControlPoint>();
+                break;
+
+            case Mode.KingOfTheHill:
+                Hd2Shootout.SetUpTeams();
+                PlayObjective();
+                if (chosen.GetComponent<Hd2KingOfTheHill>() == null)
+                    chosen.gameObject.AddComponent<Hd2KingOfTheHill>();
                 break;
         }
     }

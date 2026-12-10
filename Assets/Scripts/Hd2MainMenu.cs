@@ -683,12 +683,13 @@ public class Hd2MainMenu : MonoBehaviour
             new Server { name = "Payload Race (test)", map = PayloadRaceScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Payload Race" },
             // Capture-the-flag greybox, offline only. Plays like Team Death Match until the CTF rules exist.
             new Server { name = "Fortress (test)", map = FortressScene, mode = Hd2GameMode.Mode.CaptureTheFlag, players = 1, capacity = 10 },
+            new Server { name = "Fortress Hill (test)", map = FortressScene, mode = Hd2GameMode.Mode.KingOfTheHill, players = 1, capacity = 10 },
         };
-        // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the two test maps.
+        // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the test maps.
         for (int i = 0; i < Hd2Session.Rooms.Length; i++)
         {
             Hd2Session.Room room = Hd2Session.Rooms[i];
-            servers.Insert(servers.Count - 2, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
+            servers.Insert(servers.Count - 3, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
         }
 
         for (int r = 0; r < servers.Count; r++)
@@ -742,6 +743,8 @@ public class Hd2MainMenu : MonoBehaviour
                 return "Control Point";
             case Hd2GameMode.Mode.CaptureTheFlag:
                 return "Capture the Flag";
+            case Hd2GameMode.Mode.KingOfTheHill:
+                return "King of the Hill";
             default:
                 return "Team Deathmatch";
         }

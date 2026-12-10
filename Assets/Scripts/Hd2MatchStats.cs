@@ -13,6 +13,8 @@ using UnityEngine.SceneManagement;
 /// - 100 points per kill (KillPoints). Suicides and team kills give nothing.
 /// - Control Point: the fighter who turned the point to their team's color gets 20 points
 ///   (ClaimPoints) for every team point it produces until the other team takes it.
+/// - King of the Hill: 10 points (HillPoints) to each fighter inside for every point the team
+///   scores there.
 /// - Domination: 20 points (ClaimPoints) for every button turned to your team's color, even
 ///   if the other team turns it back. When the team wins the round, whoever turned each of
 ///   its buttons gets 200 more (DominationHoldPoints).
@@ -53,6 +55,7 @@ public static class Hd2MatchStats
     public const int KillPoints = 100;
     public const float DamagePoints = 1f;
     public const int ClaimPoints = 20;
+    public const int HillPoints = 10;
     public const int DominationHoldPoints = 200;
     public const int PayloadPoints = 10;
     public const float PayloadStep = 0.1f;

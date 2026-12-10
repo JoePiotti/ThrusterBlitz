@@ -345,8 +345,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             Collider collider = shieldTouch[i];
             if (collider == null)
                 continue;
-            Hd2PayloadFront front = collider.GetComponent<Hd2PayloadFront>();
-            if (front == null)
+            if (!collider.TryGetComponent(out Hd2PayloadFront front))
                 continue;
             if (cart == null || front.payload == cart)
                 return true;
@@ -860,18 +859,14 @@ public partial class Hd2EnemyBot : MonoBehaviour
         if (current.Health < lastHealth)
         {
             Transform attacker = FighterBody(current.LastAttacker);
-            if (attacker != null && attacker != transform)
-            {
-                if (payloadRole != Hd2PayloadRole.None)
-                    returnFire = attacker;
-                else
-                    Engage(attacker);
-            }
+            if (attacker != null && attacker != transform && !Friendly(attacker))
+                AnswerFire(attacker);
         }
 
         if (current.Health <= 0f)
         {
             returnFire = null;
+            answering = null;
             noticed = null;
             shelter = null;
             payloadGoalReady = false;
@@ -885,6 +880,84 @@ public partial class Hd2EnemyBot : MonoBehaviour
         }
 
         lastHealth = current.Health;
+    }
+
+    // ---- Answering fire ----
+    // A bot that isn't in a fight turns on whoever shoots it, from any distance and any side,
+    // and keeps at them for a few seconds after their last hit. It gives up early once it has
+    // turned and had no clear line to them for a moment. A bot already fighting someone in its normal
+    // range ignores hits from farther away.
+    const float AnswerSeconds = 6f;
+    const float AnswerBlindSeconds = 1.5f;
+    Transform answering;
+    float answerUntil;
+    float answerSeenAt;
+    int answerFrame = -1;
+    float huntClearAt = -10f;
+
+    void AnswerFire(Transform attacker)
+    {
+        bool far = Vector3.Distance(transform.position, attacker.position) > DropCombatRange;
+        if (Busy(attacker))
+        {
+            if (far)
+                return;
+            answering = null;
+        }
+        else if (!retreating)
+        {
+            if (answering != attacker)
+                answerSeenAt = Time.time;
+            answering = attacker;
+            answerUntil = Time.time + AnswerSeconds;
+            answerFrame = -1;
+        }
+
+        if (payloadRole != Hd2PayloadRole.None || Hd2PayloadRace.Present)
+            returnFire = attacker;
+        else
+            Engage(attacker);
+    }
+
+    // Fighting someone else who matters more than this attacker: in normal range, or nearer.
+    bool Busy(Transform attacker)
+    {
+        Transform foe;
+        if (Hd2PayloadRace.Present || payloadRole != Hd2PayloadRole.None)
+            foe = noticed;
+        else if (Hd2Shootout.Present)
+            foe = Time.time - huntClearAt < 0.5f ? huntTarget : null;
+        else
+            foe = mode == Mode.Combat ? target : null;
+        if (foe == null || foe == attacker || !HuntAlive(foe))
+            return false;
+        float gap = Vector3.Distance(transform.position, foe.position);
+        return gap <= DropCombatRange || gap <= Vector3.Distance(transform.position, attacker.position);
+    }
+
+    /// <summary>Still shooting back at someone who hit this bot (see AnswerFire).</summary>
+    bool Answering()
+    {
+        if (answering == null)
+            return false;
+        if (answerFrame == Time.frameCount)
+            return true;
+
+        answerFrame = Time.frameCount;
+        if (eye != null)
+        {
+            Vector3 to = answering.position + Vector3.up * 1.1f - eye.position;
+            float distance = to.magnitude;
+            // Still turning round counts as seeing them: always finish the turn and look.
+            if (distance < 0.4f || Vector3.Angle(transform.forward, Flat(to)) > 45f
+                || !Blocked(eye.position, to / distance, distance, answering))
+                answerSeenAt = Time.time;
+        }
+
+        if (Time.time >= answerUntil || Time.time - answerSeenAt > AnswerBlindSeconds
+            || !HuntAlive(answering) || Friendly(answering))
+            answering = null;
+        return answering != null;
     }
 
     void Update()
@@ -1071,6 +1144,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
     {
         if (health == null || health.maxHealth <= 0f)
             return;
+        // The base is too far from the hill to walk home and heal.
+        if (Hd2KingOfTheHill.Playing)
+            return;
 
         float frac = health.Health / health.maxHealth;
         if (frac <= retreatFraction)
@@ -1110,6 +1186,12 @@ public partial class Hd2EnemyBot : MonoBehaviour
 
     void TickObjective()
     {
+        if (Hd2KingOfTheHill.Playing)
+        {
+            TickHill();
+            return;
+        }
+
         ReleaseGuns();
         if (Time.time >= nextObjectiveAt || objective == null)
         {
@@ -1802,7 +1884,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             bool gone = returnFire == transform
                 || Friendly(returnFire)
                 || (life != null && life.IsDead)
-                || Horizontal(returnFire.position) > DropCombatRange;
+                || (Horizontal(returnFire.position) > DropCombatRange && !(Answering() && answering == returnFire));
             if (gone)
                 returnFire = null;
             else
@@ -2110,7 +2192,8 @@ public partial class Hd2EnemyBot : MonoBehaviour
         var life = target.GetComponentInChildren<Hd2Health>();
         if (life != null && life.IsDead)
             return false;
-        return Vector3.Distance(transform.position, target.position) <= DropCombatRange;
+        return Vector3.Distance(transform.position, target.position) <= DropCombatRange
+            || (Answering() && answering == target);
     }
 
     void PickSubmode()
@@ -2151,6 +2234,8 @@ public partial class Hd2EnemyBot : MonoBehaviour
         else
         {
             combat = (CombatKind)Random.Range(0, 3);
+            if (combat == CombatKind.Blitz && Answering())
+                combat = CombatKind.Strafe;
             modeUntil = Time.time + Random.Range(2f, 5f);
             BeginSideStep();
             combatBlitzSent = false;
@@ -2162,7 +2247,10 @@ public partial class Hd2EnemyBot : MonoBehaviour
     void TickShootout()
     {
         RefreshHuntPlayers();
-        if (huntTarget == null || !HuntAlive(huntTarget) || Time.time >= huntRefreshAt)
+        bool answer = Answering();
+        if (answer)
+            huntTarget = answering;
+        else if (huntTarget == null || !HuntAlive(huntTarget) || Time.time >= huntRefreshAt)
         {
             huntRefreshAt = Time.time + 0.4f;
             huntTarget = NearestFoe();
@@ -2186,11 +2274,14 @@ public partial class Hd2EnemyBot : MonoBehaviour
         Vector3 flat = to;
         flat.y = 0f;
         float distance = flat.magnitude;
-        bool clear = eye != null && distance > 0.4f && distance < 32f && !Blocked(eye.position, to.normalized, to.magnitude, huntTarget);
+        bool clear = eye != null && distance > 0.4f && (distance < 32f || answer) && !Blocked(eye.position, to.normalized, to.magnitude, huntTarget);
+        if (clear)
+            huntClearAt = Time.time;
         // Close and in sight: circle and fight. Otherwise walk the baked route round walls
         // (straight at the foe when the scene has no map), facing the way it goes until the foe shows.
         Vector3 routed = flat;
-        bool route = !traveling && !grinding && !(distance < 6f && clear) && RouteToward(huntTarget.position, out routed);
+        // Answering fire: turn to the shooter first and sidestep there, instead of walking on.
+        bool route = !answer && !traveling && !grinding && !(distance < 6f && clear) && RouteToward(huntTarget.position, out routed);
         if (!traveling && distance > 0.05f)
             Face(route && !clear ? routed : flat);
 
@@ -2201,7 +2292,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
             Vector3 forward = distance > 0.05f ? flat / distance : transform.forward;
             if (route)
                 moveDir = routed;
-            else if (distance < 6f)
+            else if (answer && Vector3.Angle(transform.forward, flat) > 45f)
+                moveDir = Vector3.zero;
+            else if (distance < 6f || answer)
             {
                 float side = (spawnSlot & 1) == 0 ? 1f : -1f;
                 moveDir = (forward * 0.25f + Vector3.Cross(Vector3.up, forward) * side).normalized;
@@ -2425,6 +2518,13 @@ public partial class Hd2EnemyBot : MonoBehaviour
         AimAt(CombatAimPoint(target), true);
         Shoot(true);
 
+        // Shot from behind: turn round first, then move.
+        if (Answering() && !traveling && !grinding && Vector3.Angle(transform.forward, to) > 45f)
+        {
+            moveDir = Vector3.zero;
+            return;
+        }
+
         if (combat == CombatKind.Blitz)
         {
             moveDir = Vector3.zero;
@@ -2509,7 +2609,10 @@ public partial class Hd2EnemyBot : MonoBehaviour
         }
 
         Hd2TeamButton point = ChoosePoint();
-        Vector3 toward = point != null ? Flat(point.transform.position - transform.position) : Flat(transform.forward);
+        Hd2Hill hill = Hd2KingOfTheHill.Hill;
+        Vector3 toward = hill != null ? Flat(hill.Center - transform.position)
+            : point != null ? Flat(point.transform.position - transform.position)
+            : Flat(transform.forward);
         if (toward.sqrMagnitude < 0.0001f)
             toward = Flat(transform.forward);
         toward.Normalize();
@@ -2682,6 +2785,12 @@ public partial class Hd2EnemyBot : MonoBehaviour
     // Fighting near the point: keep moving to it (or to the guard post) while shooting.
     void HoldPointWhileFighting()
     {
+        if (Hd2KingOfTheHill.Playing)
+        {
+            HoldHillWhileFighting();
+            return;
+        }
+
         if (!domination || !Hd2ControlPoint.Present)
             return;
         Hd2TeamButton point = ChoosePoint();
@@ -3559,6 +3668,12 @@ public partial class Hd2EnemyBot : MonoBehaviour
 
     void TrackEnemies()
     {
+        if (Answering())
+        {
+            Engage(answering);
+            return;
+        }
+
         if (BestEnemy(out Transform seenEnemy))
         {
             lostTargetAt = -1f;
@@ -3674,6 +3789,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
 
     bool OnFoughtPoint(Transform other)
     {
+        if (Hd2KingOfTheHill.Playing)
+            return OnFoughtHill(other);
+
         var points = Hd2TeamButton.All;
         float ox = other.position.x;
         float oz = other.position.z;
@@ -4063,7 +4181,49 @@ public partial class Hd2EnemyBot : MonoBehaviour
             return;
 
         stuckSince = Time.time;
+        if (InsideSolid(out Vector3 top))
+        {
+            body.enabled = false;
+            transform.position = top + Vector3.up * 0.05f;
+            body.enabled = true;
+            verticalVelocity = 0f;
+            return;
+        }
+
         BlitzRandom();
+    }
+
+    // Ended up inside a rock or wall, where no walk or blitz gets out. Seen from above there is
+    // a surface over the head, but looking up from inside there is no ceiling (a real roof has
+    // an underside).
+    bool InsideSolid(out Vector3 top)
+    {
+        top = transform.position;
+        if (body == null)
+            return false;
+        Vector3 chest = transform.position + Vector3.up;
+        float nearest = float.MaxValue;
+        int count = Probe(chest + Vector3.up * 8f, Vector3.down, 8f);
+        for (int i = 0; i < count; i++)
+        {
+            // The lowest surface over the chest: the top of what it is in.
+            float over = 8f - probeHits[i].distance;
+            if (over >= nearest || !StopsFlight(probeHits[i].collider))
+                continue;
+            nearest = over;
+            top = probeHits[i].point;
+        }
+
+        if (nearest == float.MaxValue)
+            return false;
+        count = Probe(chest, Vector3.up, nearest + 0.05f);
+        for (int i = 0; i < count; i++)
+        {
+            if (StopsFlight(probeHits[i].collider))
+                return false;
+        }
+
+        return FitsAt(top) && !OutsidePlay(top);
     }
 
     void BlitzRandom()
@@ -4252,12 +4412,16 @@ public partial class Hd2EnemyBot : MonoBehaviour
         else if (mode == Mode.Combat && combat == CombatKind.Strafe)
             speed = WalkSpeed * 0.85f;
         speed = MoveAt(speed);
-        if (moveDir.sqrMagnitude > 0.0001f && WaterAlong(moveDir, 0.9f))
-            moveDir = Vector3.zero;
-        moveDir = StayOnMap(moveDir);
+        if (!OnBakedRoute)
+        {
+            if (moveDir.sqrMagnitude > 0.0001f && WaterAlong(moveDir, 0.9f))
+                moveDir = Vector3.zero;
+            moveDir = StayOnMap(moveDir);
+        }
+
         moveDir = StayInShelter(moveDir);
         // Payload modes plan their own routes around carts; everywhere else, slide along a wall met head-on.
-        if (payloadRole == Hd2PayloadRole.None && !Hd2PayloadRace.Present)
+        if (payloadRole == Hd2PayloadRole.None && !Hd2PayloadRace.Present && !OnBakedRoute)
             moveDir = AroundWall(moveDir);
         moveDir = Hd2Payload.SteerBot(transform.position, moveDir);
         // Before the gates open the spawn shields stop everyone. A bot that kept walking
@@ -4281,7 +4445,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
         }
 
         ClearSmallLedge();
-        if (!jumpBoosting && (!Hd2SpawnField.Locked || boardingBeforeGo))
+        if (!jumpBoosting && !OnBakedRoute && (!Hd2SpawnField.Locked || boardingBeforeGo))
             ConsiderHop();
 
         float dt = Time.deltaTime;

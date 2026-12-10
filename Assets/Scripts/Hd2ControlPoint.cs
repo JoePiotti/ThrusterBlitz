@@ -8,6 +8,7 @@ using UnityEngine;
 /// still playing. When a score passes the other team, and that other score is already
 /// above zero, the lead line waits until the current announcer clip finishes.
 /// The countered clip does not play.
+/// King of the Hill (Hd2KingOfTheHill) is this mode with a moving area instead of the button.
 /// </summary>
 [DefaultExecutionOrder(100)]
 public class Hd2ControlPoint : MonoBehaviour
@@ -39,8 +40,29 @@ public class Hd2ControlPoint : MonoBehaviour
     AudioClip blueLead;
     AudioClip queuedLead;
     bool gatesOpen;
+    protected bool GatesOpen => gatesOpen;
     float gatesOpenAt;
     float matchEndsAt;
+
+    // What King of the Hill changes.
+    protected virtual int GoalPoints => PointsToWin;
+    protected virtual float LengthSeconds => MatchSeconds;
+
+    /// <summary>The team scoring right now (None: nobody).</summary>
+    protected virtual Hd2Team ScoringTeam()
+    {
+        EnsurePoint();
+        return point != null ? point.Owner : Hd2Team.None;
+    }
+
+    /// <summary>The team to announce as holding the point.</summary>
+    protected virtual Hd2Team AnnouncedTeam() => ScoringTeam();
+
+    /// <summary>Personal score for the fighters who earned this team point.</summary>
+    protected virtual void PayHolders(Hd2Team owner)
+    {
+        Hd2MatchStats.AddScore(point.Claimer, Hd2MatchStats.ClaimPoints);
+    }
 
     void OnEnable()
     {
@@ -85,8 +107,8 @@ public class Hd2ControlPoint : MonoBehaviour
         scoring = Hd2Team.None;
         announced = Hd2Team.None;
         second = 0f;
-        matchEndsAt = Time.time + MatchSeconds;
-        TimeLeft = MatchSeconds;
+        matchEndsAt = Time.time + LengthSeconds;
+        TimeLeft = LengthSeconds;
         BeginMatch();
     }
 
@@ -116,14 +138,11 @@ public class Hd2ControlPoint : MonoBehaviour
 
         PumpLead();
 
-        EnsurePoint();
-        if (point != null)
-            Announce(point.Owner);
-
-        if (!gatesOpen || point == null)
+        Announce(AnnouncedTeam());
+        if (!gatesOpen)
             return;
 
-        Hd2Team owner = point.Owner;
+        Hd2Team owner = ScoringTeam();
         if (owner != Hd2Team.Red && owner != Hd2Team.Blue)
         {
             scoring = Hd2Team.None;
@@ -143,7 +162,7 @@ public class Hd2ControlPoint : MonoBehaviour
         {
             second -= 1f;
             steps++;
-            Hd2MatchStats.AddScore(point.Claimer, Hd2MatchStats.ClaimPoints);
+            PayHolders(owner);
             if (!Award(owner))
                 return;
         }
@@ -279,7 +298,7 @@ public class Hd2ControlPoint : MonoBehaviour
         if (tookLead)
             QueueLead(team);
 
-        if (RedPoints >= PointsToWin || BluePoints >= PointsToWin)
+        if (RedPoints >= GoalPoints || BluePoints >= GoalPoints)
         {
             Finish(team);
             return false;
