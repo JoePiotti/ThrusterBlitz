@@ -566,7 +566,9 @@ public class Hd2Locomotion : MonoBehaviour
         if (FindFirstObjectByType<Hd2Deathmatch>() != null)
             return;
 
-        if (!Hd2Shootout.Present && !Hd2PayloadRace.Present)
+        // A map with Game Modes has already dealt the sides and bots (Hd2Shootout.SetUpTeams),
+        // Control Point and King of the Hill included. Moving to Blue here left Red a bot short.
+        if (!Hd2GameMode.InUse && !Hd2Shootout.Present && !Hd2PayloadRace.Present)
         {
             team = Hd2Team.Blue;
             teamColor = BlueArmor;
@@ -851,26 +853,32 @@ public class Hd2Locomotion : MonoBehaviour
         return side == Hd2Team.Red ? Hd2Team.Blue : Hd2Team.Red;
     }
 
+    // The bot that trades places with a player switching to this side: the easiest one, as at
+    // the match start (Hd2Shootout), so both teams keep the same mix of levels. Between equals,
+    // a living one.
     static Hd2EnemyBot BotOn(Hd2Team side)
     {
         if (side != Hd2Team.Red && side != Hd2Team.Blue)
             return null;
 
         var bots = FindObjectsByType<Hd2EnemyBot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-        Hd2EnemyBot waiting = null;
+        Hd2EnemyBot best = null;
+        bool bestAlive = false;
         for (int i = 0; i < bots.Length; i++)
         {
             Hd2EnemyBot bot = bots[i];
             if (bot == null || bot.team != side)
                 continue;
             var life = bot.GetComponent<Hd2Health>();
-            if (life == null || !life.IsDead)
-                return bot;
-            if (waiting == null)
-                waiting = bot;
+            bool alive = life == null || !life.IsDead;
+            if (best != null && (bot.ReplaceRank > best.ReplaceRank
+                || (bot.ReplaceRank == best.ReplaceRank && (bestAlive || !alive))))
+                continue;
+            best = bot;
+            bestAlive = alive;
         }
 
-        return waiting;
+        return best;
     }
 
     static Transform NearestSpawn(Hd2Team side, Vector3 from)

@@ -35,7 +35,9 @@ public class Hd2TeamButton : MonoBehaviour
     Vector3 volumeCenter;
     Vector3 volumeHalf;
     Component holder;
-    Component offeredTouch;
+    // Everyone who reached for it since the last frame. All of them, not just the latest: with one
+    // slot, two rivals reaching at once kept knocking each other off and the color flickered.
+    readonly System.Collections.Generic.List<Component> offeredTouches = new System.Collections.Generic.List<Component>();
     Hd2Team owner = Hd2Team.None;
     Component claimer;
     Color glow = Color.white;
@@ -76,19 +78,31 @@ public class Hd2TeamButton : MonoBehaviour
         owner = Hd2Team.None;
         claimer = null;
         holder = null;
-        offeredTouch = null;
+        offeredTouches.Clear();
         glow = Color.white;
         // Unclaimed points show a white beam so players can find them on big maps.
         ApplyGlow();
     }
     public bool Occupied => holder != null;
+    public bool HeldBy(Component body) => holder != null && holder == body;
     public Hd2Team OccupantTeam => holder == null ? Hd2Team.None : Hd2SpawnField.TeamOf(holder);
     public Vector3 TouchPoint => transform.TransformPoint(volumeCenter);
 
+    /// <summary>How far a point (a shoulder) is from the space a hand has to enter to press this.</summary>
+    public float DistanceToPress(Vector3 from)
+    {
+        Vector3 local = transform.InverseTransformPoint(from) - volumeCenter;
+        local = new Vector3(
+            Mathf.Clamp(local.x, -volumeHalf.x, volumeHalf.x),
+            Mathf.Clamp(local.y, -volumeHalf.y, volumeHalf.y),
+            Mathf.Clamp(local.z, -volumeHalf.z, volumeHalf.z));
+        return Vector3.Distance(from, transform.TransformPoint(volumeCenter + local));
+    }
+
     public void OfferTouch(Component body)
     {
-        if (body != null && Living(body))
-            offeredTouch = body;
+        if (body != null && Living(body) && !offeredTouches.Contains(body))
+            offeredTouches.Add(body);
     }
 
     /// <summary>
@@ -199,12 +213,14 @@ public class Hd2TeamButton : MonoBehaviour
         if (ButtonLive())
         {
             Collect();
-            if (offeredTouch != null)
+            for (int i = 0; i < offeredTouches.Count; i++)
             {
-                if (Living(offeredTouch) && !Contains(offeredTouch) && touchCount < touches.Length)
-                    touches[touchCount++] = offeredTouch;
-                offeredTouch = null;
+                Component offered = offeredTouches[i];
+                if (offered != null && Living(offered) && !Contains(offered) && touchCount < touches.Length)
+                    touches[touchCount++] = offered;
             }
+
+            offeredTouches.Clear();
 
             Component next = NextHolder();
             if (next != holder)

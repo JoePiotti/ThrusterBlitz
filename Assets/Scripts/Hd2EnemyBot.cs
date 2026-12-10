@@ -1063,6 +1063,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             TickWalk();
         EscapeIfStuck();
         DrownIfOnWater();
+        KeepHold();
         if (!pressingButton)
             RetractPress();
         UpdateBodyAudio();
@@ -1251,7 +1252,11 @@ public partial class Hd2EnemyBot : MonoBehaviour
             AimAt(transform.position + Vector3.up * 1.2f + transform.forward * 8f, false);
 
         if (objective != null && !ours && gap < 1.25f)
+        {
             ReachButton(objective);
+            if (StandingOver(objective, out Vector3 off))
+                moveDir = off;
+        }
 
         if (!traveling && !grinding && gap > 14f && meter != null && meter.Charges >= 1f && moveDir.sqrMagnitude > 0.0001f)
             TryBlitz(BlitzLanding(moveDir, false), null, 1f);
@@ -1896,9 +1901,32 @@ public partial class Hd2EnemyBot : MonoBehaviour
         return null;
     }
 
+    // Landed on top of the button (or dropping onto it), where no hand can reach it: the way
+    // off. Wide enough that the bot is clear of the button before it turns back to press it.
+    bool StandingOver(Hd2TeamButton point, out Vector3 off)
+    {
+        Vector3 at = point.TouchPoint;
+        off = Vector3.zero;
+        if (transform.position.y < at.y || Horizontal(at) > 1f)
+            return false;
+        off = Flat(transform.position - at);
+        off = off.sqrMagnitude > 0.01f ? off.normalized : Flat(transform.forward).normalized;
+        return true;
+    }
+
+    // Same rule as pickups: the button has to be within an arm's length of a shoulder, so not
+    // from a roof or ledge above it.
+    bool CanPress(Hd2TeamButton point)
+    {
+        Vector3 chest = transform.position + Vector3.up * 1.4f;
+        float left = point.DistanceToPress(upperL != null ? upperL.position : chest);
+        float right = point.DistanceToPress(upperR != null ? upperR.position : chest);
+        return Mathf.Min(left, right) <= BotArmReach;
+    }
+
     void ReachButton(Hd2TeamButton point)
     {
-        if (point == null)
+        if (point == null || !CanPress(point))
             return;
 
         if (pressHand == null)
@@ -1916,6 +1944,18 @@ public partial class Hd2EnemyBot : MonoBehaviour
             pressHand.gameObject.SetActive(true);
         pressHand.position = point.TouchPoint;
         point.OfferTouch(this);
+    }
+
+    // Keep the hand on the button just pressed until walking off to guard it. Letting go the
+    // moment it turned our color gave it straight to a rival beside us, who lost it the same way:
+    // the color flipped every frame.
+    void KeepHold()
+    {
+        Hd2TeamButton point = Hd2ControlPoint.Point;
+        if (!domination || pressingButton || !Hd2ControlPoint.Present || point == null || !point.HeldBy(this))
+            return;
+        if (Horizontal(point.transform.position) < 1.25f)
+            ReachButton(point);
     }
 
     void RetractPress()
@@ -2801,7 +2841,14 @@ public partial class Hd2EnemyBot : MonoBehaviour
         Vector3 goal = ours ? GuardPost(point) : point.transform.position;
         float gap = Horizontal(goal);
         if (!ours && gap < 1.25f)
+        {
             ReachButton(point);
+            if (StandingOver(point, out Vector3 off))
+            {
+                moveDir = off;
+                return;
+            }
+        }
 
         float settle = ours ? 1.5f : 0.9f;
         if (gap <= settle)

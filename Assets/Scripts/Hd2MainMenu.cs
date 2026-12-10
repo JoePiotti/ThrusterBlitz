@@ -24,6 +24,11 @@ public class Hd2MainMenu : MonoBehaviour
     const string MapScene = "Shootout";
     const string PayloadRaceScene = "PayloadRace";
     const string FortressScene = "Fortress";
+    const string RoswellScene = "Roswell";
+
+    // Server list: eleven rows fit above the Create Server button.
+    const float RowStep = 62f;
+    const float RowHeight = 56f;
 
     static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.09f, 0.97f);
     static readonly Color OffColor = new Color(0.14f, 0.17f, 0.23f, 1f);
@@ -684,20 +689,25 @@ public class Hd2MainMenu : MonoBehaviour
             // Capture-the-flag greybox, offline only. Plays like Team Death Match until the CTF rules exist.
             new Server { name = "Fortress (test)", map = FortressScene, mode = Hd2GameMode.Mode.CaptureTheFlag, players = 1, capacity = 10 },
             new Server { name = "Fortress Hill (test)", map = FortressScene, mode = Hd2GameMode.Mode.KingOfTheHill, players = 1, capacity = 10 },
+            // Crash-site greybox, offline only.
+            new Server { name = "Roswell (test)", map = RoswellScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10 },
+            new Server { name = "Roswell Point (test)", map = RoswellScene, mode = Hd2GameMode.Mode.ControlPoint, players = 1, capacity = 10 },
+            new Server { name = "Roswell Hill (test)", map = RoswellScene, mode = Hd2GameMode.Mode.KingOfTheHill, players = 1, capacity = 10 },
         };
         // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the test maps.
+        int testMaps = servers.FindIndex(s => s.map == PayloadRaceScene);
         for (int i = 0; i < Hd2Session.Rooms.Length; i++)
         {
             Hd2Session.Room room = Hd2Session.Rooms[i];
-            servers.Insert(servers.Count - 3, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
+            servers.Insert(testMaps + i, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
         }
 
         for (int r = 0; r < servers.Count; r++)
         {
             Server server = servers[r];
-            float y = -104f - r * 76f;
+            float y = -104f - r * RowStep;
             var row = MakeImage(page, r % 2 == 0 ? new Color(0.09f, 0.11f, 0.15f, 1f) : new Color(0.07f, 0.085f, 0.12f, 1f));
-            Place(row.rectTransform, 0f, y, PageWidth, 68f);
+            Place(row.rectTransform, 0f, y, PageWidth, RowHeight);
             Cell(row.rectTransform, server.name, columns[0]);
             Cell(row.rectTransform, server.map, columns[1]);
             Cell(row.rectTransform, string.IsNullOrEmpty(server.modeLabel) ? ModeLabel(server.mode) : server.modeLabel, columns[2]);
@@ -710,14 +720,14 @@ public class Hd2MainMenu : MonoBehaviour
             }
 
             var join = MakeImage(row.rectTransform, JoinColor);
-            Place(join.rectTransform, columns[4], -8f, 150f, 52f);
+            Place(join.rectTransform, columns[4], -5f, 150f, RowHeight - 10f);
             Stretch(MakeText(join.rectTransform, "Join", 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
             Server captured = server;
             clicks.Add(new Click { rect = join.rectTransform, action = () => JoinServer(captured) });
         }
 
         status = MakeText(page, "", 22, TextAnchor.MiddleLeft, new Color(1f, 0.86f, 0.4f, 1f));
-        Place(status.rectTransform, 0f, -104f - servers.Count * 76f - 4f, PageWidth - 300f, 40f);
+        Place(status.rectTransform, 0f, -104f - servers.Count * RowStep - 4f, PageWidth - 300f, 40f);
 
         var create = MakeImage(page, OnColor);
         Place(create.rectTransform, PageWidth - 280f, -810f, 280f, 70f);
@@ -730,7 +740,7 @@ public class Hd2MainMenu : MonoBehaviour
     static void Cell(RectTransform row, string text, float x)
     {
         var label = MakeText(row, text, 24, TextAnchor.MiddleLeft, Color.white);
-        Place(label.rectTransform, x + 16f, 0f, 380f, 68f);
+        Place(label.rectTransform, x + 16f, 0f, 380f, RowHeight);
     }
 
     static string ModeLabel(Hd2GameMode.Mode mode)
