@@ -86,7 +86,7 @@ public class Hd2DropShieldPickup : MonoBehaviour, IHd2Pickup, IHd2NetPickup
 
         if (player == null)
         {
-            player = FindFirstObjectByType<Hd2Locomotion>();
+            player = Hd2Locomotion.InScene;
             rightHand = null;
             leftHand = null;
         }

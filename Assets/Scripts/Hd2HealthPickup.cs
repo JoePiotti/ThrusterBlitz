@@ -60,7 +60,7 @@ public class Hd2HealthPickup : MonoBehaviour, IHd2Pickup, IHd2NetPickup
         if (!Application.isPlaying)
             return;
 
-        var player = FindFirstObjectByType<Hd2Locomotion>();
+        var player = Hd2Locomotion.InScene;
         // A dead player flying around (Elimination) can't take pickups.
         if (player == null || player.Spectating || sphere == null)
             return;

@@ -57,14 +57,11 @@ public static class Hd2QuestPlayerSetup
 
     public static void SetupQuestPlayer()
     {
-        PlayerSettings.productName = "TB";
+        PlayerSettings.productName = "Thruster Blitz";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.tb.game");
-        EditorBuildSettings.scenes = new[]
-        {
-            new EditorBuildSettingsScene("Assets/Scenes/Title.unity", true),
-            new EditorBuildSettingsScene("Assets/Scenes/Shootout.unity", true),
-            new EditorBuildSettingsScene("Assets/Scenes/Archive/Greybox.unity", true)
-        };
+        // Keeps every map already in the build list. This runs each time the editor opens, and a
+        // fixed list here kept dropping newer maps from the build.
+        EnsureTitleStarts();
         var title = AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/Scenes/Title.unity");
         if (title != null)
             EditorSceneManager.playModeStartScene = title;

@@ -513,6 +513,16 @@ public class Hd2Payload : MonoBehaviour
             FrontTouch(Hd2EnemyBot.ActiveAt(i));
     }
 
+    // Cheap pre-check before the body overlap: anyone further than this can't reach the glass.
+    bool NearNose(Vector3 feet)
+    {
+        if (frontKill == null)
+            return false;
+        Vector3 size = frontKill.size;
+        float reach = Mathf.Max(size.x, size.y) + 4f;
+        return (feet - frontKill.transform.position).sqrMagnitude < reach * reach;
+    }
+
     void FrontTouch(Hd2Locomotion mover)
     {
         if (mover == null)
@@ -521,7 +531,7 @@ public class Hd2Payload : MonoBehaviour
         if (health != null && health.IsDead)
             return;
 
-        bool touching = mover.HitsShield(this);
+        bool touching = NearNose(mover.transform.position) && mover.HitsShield(this);
         if (mover.IsThrusting)
         {
             if (touching)
@@ -548,7 +558,7 @@ public class Hd2Payload : MonoBehaviour
         if (health != null && health.IsDead)
             return;
 
-        bool touching = bot.HitsShield(this);
+        bool touching = NearNose(bot.transform.position) && bot.HitsShield(this);
         if (bot.IsBlitzing)
         {
             if (touching)

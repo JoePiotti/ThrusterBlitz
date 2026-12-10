@@ -96,7 +96,7 @@ public class Hd2ShotgunPickup : MonoBehaviour, IHd2Pickup
         if (!Application.isPlaying || sphere == null)
             return;
 
-        var player = FindFirstObjectByType<Hd2Locomotion>();
+        var player = Hd2Locomotion.InScene;
         // A dead player flying around (Elimination) can't take pickups.
         if (player == null || player.Spectating)
             return;
@@ -112,21 +112,22 @@ public class Hd2ShotgunPickup : MonoBehaviour, IHd2Pickup
         float reach = radius * radius;
         Transform best = null;
         float bestDistance = float.MaxValue;
-        Consider(player.transform, "RightHand", ref best, ref bestDistance, reach);
-        Consider(player.transform, "LeftHand", ref best, ref bestDistance, reach);
+        Consider(player.Hand(false), "RightHand", ref best, ref bestDistance, reach);
+        Consider(player.Hand(true), "LeftHand", ref best, ref bestDistance, reach);
         return best;
     }
 
-    void Consider(Transform root, string handName, ref Transform best, ref float bestDistance, float reachSqr)
+    void Consider(Transform hand, string handName, ref Transform best, ref float bestDistance, float reachSqr)
     {
-        Transform hand = FindNamed(root, handName);
-        if (hand == null || !Hd2ControlMap.WantsPickup(hand, GripHeld(handName)))
+        if (hand == null)
             return;
-        if (hand.GetComponentInChildren<Hd2Shotgun>(true) != null)
-            return;
-
+        // Distance first: the other checks only matter for a hand at the pickup.
         float distance = (hand.position - sphere.position).sqrMagnitude;
         if (distance > reachSqr || distance >= bestDistance)
+            return;
+        if (!Hd2ControlMap.WantsPickup(hand, GripHeld(handName)))
+            return;
+        if (hand.GetComponentInChildren<Hd2Shotgun>(true) != null)
             return;
 
         best = hand;

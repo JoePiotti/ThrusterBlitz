@@ -204,6 +204,45 @@ public class Hd2Locomotion : MonoBehaviour
         return active[index];
     }
 
+    Transform rightHandFound;
+    Transform leftHandFound;
+
+    /// <summary>The player's "RightHand" or "LeftHand" object, looked up once.</summary>
+    public Transform Hand(bool left)
+    {
+        if (left)
+            return leftHandFound != null ? leftHandFound : leftHandFound = FindChild("LeftHand");
+        return rightHandFound != null ? rightHandFound : rightHandFound = FindChild("RightHand");
+    }
+
+    Transform FindChild(string childName)
+    {
+        var all = GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i].name == childName)
+                return all[i];
+        }
+
+        return null;
+    }
+
+    static Hd2Locomotion found;
+
+    /// <summary>
+    /// The player in this scene, or null. Searches the scene only until one is found, for code
+    /// that asks every frame (each pickup used to search every frame).
+    /// </summary>
+    public static Hd2Locomotion InScene
+    {
+        get
+        {
+            if (found == null || !found.gameObject.activeInHierarchy)
+                found = FindFirstObjectByType<Hd2Locomotion>();
+            return found;
+        }
+    }
+
     public bool OnRail(Hd2GrindRail rail)
     {
         return grinding && grindRail == rail;
@@ -2185,9 +2224,14 @@ public class Hd2Locomotion : MonoBehaviour
         AcceptSurfaceHit(hit, player, maxSqr);
     }
 
+    // Pointing at a wall just under a floor's edge lands on that floor: a line goes up from the
+    // wall, then away from the player, then down onto the floor. The lines up and away stop at
+    // anything solid, or they reach through a ceiling to the floor above it.
     bool TryUpperFloor(Vector3 dropStart, Vector3 player, float primaryY, float maxSqr, out RaycastHit landing)
     {
         landing = default;
+        if (RaycastBody(dropStart, Vector3.up, 0.4f, out _))
+            return false;
         Vector3 raised = dropStart + Vector3.up * 0.4f;
         Vector3 away = raised - player;
         away.y = 0f;
@@ -2195,6 +2239,8 @@ public class Hd2Locomotion : MonoBehaviour
             return false;
 
         away.Normalize();
+        if (RaycastBody(raised, away, 0.2f, out _))
+            return false;
         Vector3 farOrigin = raised + away * 0.2f;
         if (!TryRayDown(farOrigin, farOrigin.y + 0.02f, out RaycastHit far))
             return false;
@@ -3399,8 +3445,7 @@ public class Hd2Locomotion : MonoBehaviour
             Collider collider = shieldTouch[i];
             if (collider == null)
                 continue;
-            Hd2PayloadFront front = collider.GetComponent<Hd2PayloadFront>();
-            if (front == null)
+            if (!collider.TryGetComponent(out Hd2PayloadFront front))
                 continue;
             if (cart == null || front.payload == cart)
                 return true;

@@ -151,7 +151,7 @@ public class Hd2Nameplate : MonoBehaviour
         if (Time.unscaledTime < nextViewerSearch)
             return null;
         nextViewerSearch = Time.unscaledTime + 1f;
-        var player = FindFirstObjectByType<Hd2Locomotion>();
+        var player = Hd2Locomotion.InScene;
         if (player != null)
             viewer = player.GetComponentInChildren<Camera>();
         if (viewer == null)
