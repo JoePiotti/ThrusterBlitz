@@ -563,6 +563,8 @@ public class Hd2Locomotion : MonoBehaviour
 
     void Start()
     {
+        if (GetComponent<Hd2HipHands>() == null)
+            gameObject.AddComponent<Hd2HipHands>();
         if (FindFirstObjectByType<Hd2Deathmatch>() != null)
             return;
 
@@ -1377,6 +1379,7 @@ public class Hd2Locomotion : MonoBehaviour
         GuardWallCrossing(frameStart);
         KeepOutOfSolids(frameStart);
         EscapeSolids();
+        RiseFromSolid();
         NoteLanding();
         UpdateGrindAudio();
         DrownIfTouchingWater();
@@ -1782,7 +1785,52 @@ public class Hd2Locomotion : MonoBehaviour
             found = true;
         }
 
-        return found && backface;
+        return (found && backface) || ReachBlocked(point, chest);
+    }
+
+    // Something with an outside and an inside (a hull, a thick wall) shows a front face to a
+    // hand that went right through it. So: can an arm get there at all? Straight from the
+    // chest or the eyes, or up, down or out to the side first and then across. Any clear way
+    // will do, so guns still reach over and around cover.
+    bool ReachBlocked(Vector3 point, Vector3 chest)
+    {
+        if (!WallBetween(chest, point))
+            return false;
+        Vector3 eyes = head != null ? head.position : transform.position + Vector3.up * bodyHeight;
+        if (!WallBetween(eyes, point))
+            return false;
+        Vector3 level = new Vector3(eyes.x, point.y, eyes.z);
+        if (!WallBetween(eyes, level) && !WallBetween(level, point))
+            return false;
+        Vector3 over = new Vector3(point.x, eyes.y, point.z);
+        if (!WallBetween(eyes, over) && !WallBetween(over, point))
+            return false;
+        Vector3 right = HeadRight();
+        Vector3 aside = chest + right * Vector3.Dot(point - chest, right);
+        aside.y = point.y;
+        return WallBetween(chest, aside) || WallBetween(aside, point);
+    }
+
+    bool WallBetween(Vector3 from, Vector3 to)
+    {
+        Vector3 delta = to - from;
+        float distance = delta.magnitude;
+        if (distance < 0.001f)
+            return false;
+        bool previous = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        int count = Physics.RaycastNonAlloc(from, delta / distance, handHits, distance, ~0, QueryTriggerInteraction.Ignore);
+        Physics.queriesHitBackfaces = previous;
+        for (int i = 0; i < count; i++)
+        {
+            Collider collider = handHits[i].collider;
+            // Invisible walls stop bodies, not shots.
+            if (CountsAsWall(collider) && !Hd2NoJump.Passes(collider) && !IsButton(collider)
+                && collider.GetComponentInParent<Hd2GrindRail>() == null)
+                return true;
+        }
+
+        return false;
     }
 
     bool InsideSolidVolume(Vector3 point)
@@ -1809,6 +1857,9 @@ public class Hd2Locomotion : MonoBehaviour
         if (collider.GetComponentInParent<Hd2Health>() != null)
             return false;
         if (collider.GetComponentInParent<Hd2Water>() != null)
+            return false;
+        Hd2NoJump invisible = collider.GetComponentInParent<Hd2NoJump>();
+        if (invisible != null && invisible.handsPass)
             return false;
         Hd2SpawnField field = collider.GetComponentInParent<Hd2SpawnField>();
         return field == null || !field.Allows(this);
@@ -3192,6 +3243,11 @@ public class Hd2Locomotion : MonoBehaviour
                 Collider collider = stuckOverlap[i];
                 if (!TryWallPush(collider, bottom, top, radius, out Vector3 push))
                     continue;
+                // Walls push sideways. Another fighter's body or a ragdoll leaning over this
+                // one used to push it down through the floor.
+                push.y = Mathf.Max(0f, push.y);
+                if (push.sqrMagnitude < 0.0000001f)
+                    continue;
                 transform.position += push;
                 moved = true;
             }
@@ -3990,6 +4046,62 @@ public class Hd2Locomotion : MonoBehaviour
         transform.position += bestDir * bestTravel;
     }
 
+    // Under the top face of something solid, with nothing but its underside below: inside it,
+    // like the ground a map stands on. That can be far too wide to step out of sideways, and
+    // shots don't reach in there, so stand on top of it.
+    void RiseFromSolid()
+    {
+        bool previous = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        Vector3 origin = transform.position + Vector3.up * 0.3f;
+        int count = Physics.RaycastNonAlloc(origin, Vector3.up, solidHits, 6f, ~0, QueryTriggerInteraction.Ignore);
+        int nearest = -1;
+        for (int i = 0; i < count; i++)
+        {
+            if (!BlocksBody(solidHits[i].collider))
+                continue;
+            // A house standing on this has its underside level with the top: the top counts.
+            float gap = nearest < 0 ? -1f : solidHits[i].distance - solidHits[nearest].distance;
+            if (gap < -0.01f || (gap < 0.01f && solidHits[i].normal.y > 0.5f))
+                nearest = i;
+        }
+
+        RaycastHit top = nearest >= 0 ? solidHits[nearest] : default;
+        bool inside = nearest >= 0 && top.normal.y > 0.5f && UndersideBelow(origin, top.collider);
+        Physics.queriesHitBackfaces = previous;
+        if (!inside)
+            return;
+
+        Vector3 feet = transform.position;
+        feet.y = top.point.y;
+        // Something may stand right above: take the nearest free spot beside it.
+        Vector3 spot = feet;
+        bool free = FreeSpot(spot, top.collider);
+        for (float reach = 1f; reach <= 6f && !free; reach += 1f)
+        {
+            for (int d = 0; d < exitDirs.Length && !free; d++)
+            {
+                spot = feet + exitDirs[d].normalized * reach;
+                free = FreeSpot(spot, top.collider);
+            }
+        }
+
+        // None: go up into whatever stands there, and through its top next frame.
+        transform.position = free ? spot : feet;
+        verticalVelocity = 0f;
+        fallTime = 0f;
+    }
+
+    bool FreeSpot(Vector3 feet, Collider floor)
+    {
+        if (!RaycastBody(feet + Vector3.up * 0.5f, Vector3.down, 0.6f, out RaycastHit hit) || hit.collider != floor)
+            return false;
+        if (!CapsuleFitsAbove(feet) || !HeadClearAt(feet))
+            return false;
+        SolidsAround(feet, solidsNow);
+        return solidsNow.Count == 0;
+    }
+
     /// <summary>
     /// Stands the body on the floor surface nearest its feet, up to 1.2 m above or 2 m
     /// below. For spawns whose marker sits a little inside or above the floor.
@@ -4653,7 +4765,7 @@ public class Hd2Locomotion : MonoBehaviour
         // through the ramp. A floor face up to step height above the feet still counts.
         float lookUp = Mathf.Max(0.5f, stepHeight) + 0.05f;
         Vector3 origin = transform.position + Vector3.up * lookUp;
-        if (!RaycastBody(origin, Vector3.down, lookUp + groundProbe, out RaycastHit hit))
+        if (!FloorUnder(origin, lookUp + groundProbe, out RaycastHit hit))
             return false;
         if (hit.normal.y < 0.5f)
             return false;
@@ -4664,6 +4776,25 @@ public class Hd2Locomotion : MonoBehaviour
 
         groundY = hit.point.y;
         return true;
+    }
+
+    // Undersides don't count. The look-down can start inside something standing on the floor
+    // (the Fortress wells): its underside lies level with that floor, and taking it for the
+    // nearest surface meant "no floor", so the body sank through into the ledge below.
+    bool FloorUnder(Vector3 origin, float distance, out RaycastHit hit)
+    {
+        bool previous = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, bodyHits, distance, ~0, QueryTriggerInteraction.Ignore);
+        Physics.queriesHitBackfaces = previous;
+        int kept = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (bodyHits[i].normal.y > -0.01f)
+                bodyHits[kept++] = bodyHits[i];
+        }
+
+        return NearestBodyHit(kept, out hit);
     }
 
     // Drops a parent of the headset and both hands. CameraOffset local Y stays 0,

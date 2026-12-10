@@ -223,9 +223,7 @@ public class Hd2LaserPistol : MonoBehaviour, IHd2NetGun
         source.loop = false;
         source.spatialBlend = 1f;
         source.dopplerLevel = 0f;
-        source.rolloffMode = AudioRolloffMode.Linear;
-        source.minDistance = 2f;
-        source.maxDistance = 36f;
+        Hd2GunSound.Fade(source);
         return source;
     }
 

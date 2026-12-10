@@ -104,9 +104,7 @@ public class Hd2Smg : MonoBehaviour, IHd2NetGun
             shotSource.loop = false;
             shotSource.spatialBlend = 1f;
             shotSource.dopplerLevel = 0f;
-            shotSource.rolloffMode = AudioRolloffMode.Linear;
-            shotSource.minDistance = 2f;
-            shotSource.maxDistance = 36f;
+            Hd2GunSound.Fade(shotSource);
         }
 
         EnsureAmmoScreen();

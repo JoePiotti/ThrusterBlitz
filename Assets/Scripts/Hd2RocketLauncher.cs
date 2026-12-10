@@ -100,9 +100,7 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
             reloadSource.loop = false;
             reloadSource.spatialBlend = 1f;
             reloadSource.dopplerLevel = 0f;
-            reloadSource.rolloffMode = AudioRolloffMode.Linear;
-            reloadSource.minDistance = 2f;
-            reloadSource.maxDistance = 36f;
+            Hd2GunSound.Fade(reloadSource);
         }
 
         if (launchClip != null)
@@ -112,9 +110,7 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
             launchSource.loop = false;
             launchSource.spatialBlend = 1f;
             launchSource.dopplerLevel = 0f;
-            launchSource.rolloffMode = AudioRolloffMode.Linear;
-            launchSource.minDistance = 2f;
-            launchSource.maxDistance = 40f;
+            Hd2GunSound.Fade(launchSource, 40f);
         }
 
         ammoLabel = Hd2AmmoReadout.Bind(transform);

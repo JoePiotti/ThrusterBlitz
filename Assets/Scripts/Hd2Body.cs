@@ -2114,6 +2114,39 @@ public class Hd2Body : MonoBehaviour
         return muzzle.forward;
     }
 
+    /// <summary>The way the body faces, flat. It follows the head loosely.</summary>
+    public Quaternion Facing
+    {
+        get
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            if (forward.sqrMagnitude < 0.0001f)
+                forward = Vector3.forward;
+            return Quaternion.LookRotation(forward) * Quaternion.Euler(0f, bodyYawOffset, 0f);
+        }
+    }
+
+    /// <summary>The end of the barrel of the gun in this hand (its forward is the aim), or null.</summary>
+    public static Transform MuzzleInHand(Transform controller)
+    {
+        Transform gun = GunInHand(controller);
+        if (gun == null)
+            return null;
+        if (gun.TryGetComponent(out Hd2Pistol pistol))
+            return pistol.muzzle;
+        if (gun.TryGetComponent(out Hd2Shocks shocks))
+            return shocks.muzzle;
+        if (gun.TryGetComponent(out Hd2LaserPistol laser))
+            return laser.muzzle;
+        if (gun.TryGetComponent(out Hd2Shotgun shotgun))
+            return shotgun.muzzle;
+        if (gun.TryGetComponent(out Hd2Smg smg))
+            return smg.muzzle;
+        if (gun.TryGetComponent(out Hd2BurstPistol burst))
+            return burst.muzzle;
+        return gun.TryGetComponent(out Hd2RocketLauncher rocket) ? rocket.muzzle : null;
+    }
+
     static Transform GunInHand(Transform controller)
     {
         if (controller == null)

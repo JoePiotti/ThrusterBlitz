@@ -8,11 +8,16 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// Bakes the open scene's walking map for bots (Hd2BotNav) from its colliders and saves it
 /// to Assets/Resources/BotNav/&lt;scene name&gt;.asset. Bake again after moving walls or floors.
-/// Water (Hd2Water, lava too) is left off the map. Bots, players, triggers, loose physics
+/// Water (Hd2Water, lava too) is left off the map, and so is the floor right beside it: bots
+/// cut corners and bump each other, and a route along a narrow edge drowned them. Bots, players, triggers, loose physics
 /// objects and the spawn shields (they open at GO) are ignored.
 /// </summary>
 public static class Hd2BotNavBake
 {
+    const float WaterMargin = 0.9f;
+    // Floors up to this far above the water count as its edge; bridges higher up don't.
+    const float WaterEdgeHeight = 0.6f;
+
     [MenuItem("Tools/HD2/Bake Bot Routes (open scene)")]
     public static void BakeOpenScene()
     {
@@ -43,6 +48,17 @@ public static class Hd2BotNavBake
                 source.area = 1; // Not Walkable
                 sources[i] = source;
                 water++;
+
+                Bounds edge = collider.bounds;
+                edge.Expand(new Vector3(WaterMargin * 2f, 0f, WaterMargin * 2f));
+                edge.max += Vector3.up * WaterEdgeHeight;
+                sources.Add(new NavMeshBuildSource
+                {
+                    shape = NavMeshBuildSourceShape.ModifierBox,
+                    area = 1,
+                    size = edge.size,
+                    transform = Matrix4x4.Translate(edge.center)
+                });
             }
         }
 
