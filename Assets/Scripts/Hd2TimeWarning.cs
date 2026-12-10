@@ -1,45 +1,78 @@
 using UnityEngine;
 
 /// <summary>
-/// "30 seconds remain": the announcer line, played once as a timed match clock
-/// crosses 30 seconds left (Team Deathmatch, Payload Race).
+/// The announcer's warnings as a timed match clock runs out, each played once:
+///  - "30 seconds remain" (Tick): Team Deathmatch and Payload Race.
+///  - "10 seconds remain" (TickFinal): every mode with a match clock. Not Elimination, whose
+///    rounds are too short for it.
 /// </summary>
 public static class Hd2TimeWarning
 {
     public const float Seconds = 30f;
+    public const float FinalSeconds = 10f;
+
+    // Someone joining an online match after the moment has passed doesn't hear it late.
+    const float Late = 1.5f;
+
     static AudioClip clip;
+    static AudioClip finalClip;
+    static float speaksUntil;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        speaksUntil = 0f;
+    }
+
+    /// <summary>True while a warning is being spoken: other announcer lines should wait.</summary>
+    public static bool Speaking => Time.unscaledTime < speaksUntil;
 
     /// <summary>
     /// Call every frame the clock runs. Pass the flag back in; it comes out true once the line
-    /// has played, and false again if the clock is reset above 30 seconds.
+    /// has played, and false again if the clock is reset above its time.
     /// </summary>
     public static bool Tick(bool played, float timeLeft)
     {
-        if (timeLeft > Seconds + 1f)
-            return false;
-        if (played || timeLeft > Seconds || timeLeft <= 1f)
-            return played || timeLeft <= 1f;
+        return Cross(played, timeLeft, Seconds, ref clip, "Audio/ThirtySecondsRemain");
+    }
 
-        Play();
+    /// <summary>The same for "10 seconds remain", with its own flag.</summary>
+    public static bool TickFinal(bool played, float timeLeft)
+    {
+        return Cross(played, timeLeft, FinalSeconds, ref finalClip, "Audio/TenSecondsRemain");
+    }
+
+    static bool Cross(bool played, float timeLeft, float seconds, ref AudioClip line, string path)
+    {
+        if (timeLeft > seconds + 1f)
+            return false;
+        if (played || timeLeft > seconds)
+            return played;
+        if (timeLeft > seconds - Late)
+        {
+            if (line == null)
+                line = Resources.Load<AudioClip>(path);
+            Play(line);
+        }
+
         return true;
     }
 
-    static void Play()
+    static void Play(AudioClip line)
     {
-        if (clip == null)
-            clip = Resources.Load<AudioClip>("Audio/ThirtySecondsRemain");
-        if (clip == null)
+        if (line == null)
             return;
 
-        var speaker = new GameObject("ThirtySecondsRemain");
+        var speaker = new GameObject(line.name);
         var source = speaker.AddComponent<AudioSource>();
         Hd2Audio.Route(source, Hd2Audio.Channel.Announcer);
         source.playOnAwake = false;
         source.loop = false;
         source.spatialBlend = 0f;
         source.dopplerLevel = 0f;
-        source.clip = clip;
+        source.clip = line;
         source.Play();
-        Object.Destroy(speaker, clip.length + 0.2f);
+        speaksUntil = Time.unscaledTime + line.length;
+        Object.Destroy(speaker, line.length + 0.2f);
     }
 }

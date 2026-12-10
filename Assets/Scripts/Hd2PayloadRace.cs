@@ -54,6 +54,7 @@ public class Hd2PayloadRace : MonoBehaviour
     const float LeadMargin = 0.5f;
     float matchEndsAt;
     bool warned;
+    bool finalWarned;
     Hd2Text banner;
     bool gatesOpen;
     float gatesOpenAt;
@@ -217,7 +218,7 @@ public class Hd2PayloadRace : MonoBehaviour
             queuedLead = null;
             return;
         }
-        if (voice.isPlaying)
+        if (voice.isPlaying || Hd2TimeWarning.Speaking)
             return;
         voice.clip = queuedLead;
         queuedLead = null;
@@ -234,6 +235,7 @@ public class Hd2PayloadRace : MonoBehaviour
         {
             TimeLeft = Mathf.Max(0f, matchEndsAt - Time.time);
             warned = Hd2TimeWarning.Tick(warned, TimeLeft);
+            finalWarned = Hd2TimeWarning.TickFinal(finalWarned, TimeLeft);
         }
 
         Hd2Payload blueCart = Hd2Payload.ForTeam(Hd2Team.Blue);

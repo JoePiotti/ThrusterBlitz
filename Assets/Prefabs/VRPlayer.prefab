@@ -1006,14 +1006,14 @@ MonoBehaviour:
   magazineSize: 16
   shotsPerSecond: 16
   reloadDuration: 1
-  shotSpeed: 100
+  shotSpeed: 120
   shotLifetime: 2
   shotRadius: 0.04
   normalDamage: 10
   shotColor: {r: 0.55, g: 0.88, b: 1, a: 1}
   chargeHoldTime: 1
   chargedRadius: 0.108
-  chargedSpeedMultiplier: 0.7
+  chargedSpeedMultiplier: 0.583333
   chargedAmmoCost: 3
   chargedBounces: 6
   kickDegrees: 4
@@ -1088,14 +1088,14 @@ MonoBehaviour:
   magazineSize: 16
   shotsPerSecond: 16
   reloadDuration: 1
-  shotSpeed: 100
+  shotSpeed: 120
   shotLifetime: 2
   shotRadius: 0.04
   normalDamage: 10
   shotColor: {r: 0.55, g: 0.88, b: 1, a: 1}
   chargeHoldTime: 1
   chargedRadius: 0.108
-  chargedSpeedMultiplier: 0.7
+  chargedSpeedMultiplier: 0.583333
   chargedAmmoCost: 3
   chargedBounces: 6
   kickDegrees: 4

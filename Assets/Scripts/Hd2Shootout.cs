@@ -48,6 +48,7 @@ public class Hd2Shootout : MonoBehaviour
     float gatesOpenAt;
     float matchEndsAt;
     bool warned;
+    bool finalWarned;
     bool bannerPending;
     Hd2Team bannerWinner;
 
@@ -151,6 +152,7 @@ public class Hd2Shootout : MonoBehaviour
             {
                 PumpLead();
                 warned = Hd2TimeWarning.Tick(warned, TimeLeft);
+                finalWarned = Hd2TimeWarning.TickFinal(finalWarned, TimeLeft);
             }
         }
 
@@ -222,7 +224,10 @@ public class Hd2Shootout : MonoBehaviour
             TimeLeft = match.SecondsLeft;
             PumpLead();
             if (match.Phase == NetLive)
+            {
                 warned = Hd2TimeWarning.Tick(warned, TimeLeft);
+                finalWarned = Hd2TimeWarning.TickFinal(finalWarned, TimeLeft);
+            }
             if (match.Phase == NetOver)
                 End((Hd2Team)match.Winner);
         }
@@ -576,7 +581,7 @@ public class Hd2Shootout : MonoBehaviour
         if (voice == null || clip == null || Decided)
             return;
 
-        if (voice.isPlaying)
+        if (voice.isPlaying || Hd2TimeWarning.Speaking)
         {
             queuedLead = clip;
             return;
@@ -589,7 +594,7 @@ public class Hd2Shootout : MonoBehaviour
 
     void PumpLead()
     {
-        if (queuedLead == null || voice == null || voice.isPlaying)
+        if (queuedLead == null || voice == null || voice.isPlaying || Hd2TimeWarning.Speaking)
             return;
 
         AudioClip clip = queuedLead;

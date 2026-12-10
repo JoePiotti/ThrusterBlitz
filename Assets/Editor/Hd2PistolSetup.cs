@@ -61,7 +61,7 @@ public static class Hd2PistolSetup
 
             var guns = root.GetComponentsInChildren<Hd2Pistol>(true);
             for (int i = 0; i < guns.Length; i++)
-                guns[i].shotSpeed = 100f;
+                guns[i].shotSpeed = 120f;
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }

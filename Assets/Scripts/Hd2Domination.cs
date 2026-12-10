@@ -39,6 +39,7 @@ public class Hd2Domination : MonoBehaviour
     bool gatesOpen;
     float gatesOpenAt;
     float matchEndsAt;
+    bool finalWarned;
 
     void Awake()
     {
@@ -88,6 +89,8 @@ public class Hd2Domination : MonoBehaviour
                 TimeLeft = 0f;
                 FinishByClock();
             }
+            else
+                finalWarned = Hd2TimeWarning.TickFinal(finalWarned, TimeLeft);
         }
 
         if (!gatesOpen && Time.time >= gatesOpenAt)

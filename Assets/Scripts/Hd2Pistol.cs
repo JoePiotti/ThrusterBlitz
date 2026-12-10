@@ -29,7 +29,7 @@ public class Hd2Pistol : MonoBehaviour, IHd2NetGun
     public float reloadDuration = 1f;
 
     [Header("Shot")]
-    public float shotSpeed = 100f;
+    public float shotSpeed = 120f;
     public float shotLifetime = 2f;
     public float shotRadius = 0.04f;
     public float normalDamage = 10f;
@@ -38,7 +38,8 @@ public class Hd2Pistol : MonoBehaviour, IHd2NetGun
     [Header("Charged shot")]
     public float chargeHoldTime = 1f;
     public float chargedRadius = 0.108f;
-    public float chargedSpeedMultiplier = 0.7f;
+    [Tooltip("Share of shotSpeed: 120 x 0.5833 = 70 m/s.")]
+    public float chargedSpeedMultiplier = 0.583333f;
     public int chargedAmmoCost = 3;
     public int chargedBounces = 6;
 
@@ -680,7 +681,7 @@ public class Hd2Pistol : MonoBehaviour, IHd2NetGun
         projectile.bouncesRemaining = charged ? chargedBounces : 0;
         projectile.gravel = !charged;
         projectile.UsePlasma(shotColor, charged ? radius * 2.2f : radius * 1.8f);
-        projectile.minBoltLength = shotSpeed * 0.016f;
+        projectile.minBoltLength = charged ? 1.6f : shotSpeed * 0.016f;
         projectile.ReleaseFromMuzzle(from, direction);
         SpawnFlash(origin);
     }

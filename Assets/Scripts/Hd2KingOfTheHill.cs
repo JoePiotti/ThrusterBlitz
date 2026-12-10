@@ -13,6 +13,9 @@ using UnityEngine;
 ///    used in its place.
 ///  - The walls (Hd2Hill) only mark the area: bodies and shots pass through. Amber when empty,
 ///    the team's color when held, swinging between both while contested.
+///  - The announcer calls "Contested" when both teams are in the hill, not for a brief brush at
+///    the edge and not again and again during one fight.
+///  - "Hill moved" plays at each move, ahead of any "taken control" for the new hill.
 ///  - A marker over the hill shows through walls with the distance, for anyone outside it.
 /// Offline only so far: online rooms don't share the hill or the score.
 /// </summary>
@@ -24,6 +27,18 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
     public const float HillSeconds = 60f;
     public const float WarnSeconds = 10f;
     public const int BehindBy = 40;
+    // Walls of the hill to come. Below the throbbing walls at their dimmest (0.2), so the two
+    // can't be mixed up.
+    const float PreviewStrength = 0.12f;
+
+    // "Contested": both teams inside this long, after the hill was clear of a contest this long,
+    // and never sooner than this after the last call.
+    const float ContestHold = 0.4f;
+    const float ContestClear = 2f;
+    const float ContestGap = 10f;
+
+    // "Hill moved" waits this long for another line to finish, then is dropped as old news.
+    const float MovedWait = 4f;
 
     static readonly Color Empty = new Color(1f, 0.72f, 0.2f);
     static readonly Color RedHeld = new Color(1f, 0.16f, 0.12f);
@@ -55,13 +70,23 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
     Hd2Team holder;
     Hd2Team lastHolder;
     AudioSource chime;
+    AudioClip movedLine;
+    float movedUntil;
+    float movedEndsAt;
+    AudioClip contestedLine;
+    float contestedFor;
+    float clearFor;
+    bool contestCalled;
+    float contestCalledAt = -100f;
     Marker hillMark;
     Marker nextMark;
 
     protected override int GoalPoints => HillGoal;
     protected override float LengthSeconds => HillMatchSeconds;
     protected override Hd2Team ScoringTeam() => holder;
-    protected override Hd2Team AnnouncedTeam() => lastHolder;
+    // Nobody is announced while "Hill moved" is waiting or playing: the call comes right after it.
+    protected override Hd2Team AnnouncedTeam() =>
+        Time.time < movedUntil || Time.time < movedEndsAt ? Hd2Team.None : lastHolder;
 
     protected override void PayHolders(Hd2Team owner)
     {
@@ -88,7 +113,11 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
         {
             CountInside();
             if (started)
+            {
                 MoveOn();
+                CallMoved();
+                CallContest();
+            }
         }
 
         PaintHills();
@@ -117,6 +146,8 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
         chime.playOnAwake = false;
         chime.spatialBlend = 0f;
         chime.clip = Resources.Load<AudioClip>("Audio/LevelUpImpact");
+        movedLine = Resources.Load<AudioClip>("Audio/HillMoved");
+        contestedLine = Resources.Load<AudioClip>("Audio/Contested");
         hillMark = new Marker("Hill Marker");
         nextMark = new Marker("Next Hill Marker");
     }
@@ -124,7 +155,8 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
     void MoveOn()
     {
         float left = movesAt - Time.time;
-        if (next == null && left <= WarnSeconds)
+        // No preview of a hill the match won't last long enough to reach.
+        if (next == null && left <= WarnSeconds && left < TimeLeft)
             next = PickNext();
         if (left > 0f)
             return;
@@ -137,7 +169,12 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
             old.Paint(Empty, 0f);
         movesAt = Time.time + HillSeconds;
         lastHolder = Hd2Team.None;
+        // A fight over the new hill is a new contest.
+        contestCalled = false;
+        contestedFor = 0f;
         CountInside();
+        if (movedLine != null)
+            movedUntil = Time.time + MovedWait;
         if (chime != null && chime.clip != null)
             chime.Play();
     }
@@ -195,6 +232,36 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
             lastHolder = holder;
     }
 
+    void CallMoved()
+    {
+        if (Time.time >= movedUntil || !Say(movedLine))
+            return;
+        movedUntil = 0f;
+        movedEndsAt = Time.time + movedLine.length;
+    }
+
+    // Waits for another line to finish, as long as the hill is still contested by then.
+    void CallContest()
+    {
+        if (redInside == 0 || blueInside == 0)
+        {
+            contestedFor = 0f;
+            clearFor += Time.deltaTime;
+            if (clearFor >= ContestClear)
+                contestCalled = false;
+            return;
+        }
+
+        clearFor = 0f;
+        contestedFor += Time.deltaTime;
+        if (contestCalled || contestedFor < ContestHold || Time.time - contestCalledAt < ContestGap)
+            return;
+        if (!Say(contestedLine))
+            return;
+        contestCalled = true;
+        contestCalledAt = Time.time;
+    }
+
     // ---------------------------------------------------------------- looks
 
     static Color TeamColor(Hd2Team team)
@@ -216,7 +283,7 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
             strength = 0.6f + 0.4f * Mathf.Sin(Time.time * 7f);
         hill.Paint(HillColor(), strength);
         if (next != null && next != hill)
-            next.Paint(Empty, 0.35f);
+            next.Paint(Empty, PreviewStrength);
     }
 
     void PlaceMarkers()

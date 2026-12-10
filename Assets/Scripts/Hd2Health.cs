@@ -48,8 +48,6 @@ public class Hd2Health : MonoBehaviour
         float before = health;
         health = maxHealth;
         NoteCritical(before);
-        if (health > 0f)
-            NoteHitBy(LastAttacker);
         Changed?.Invoke(this);
         return true;
     }
@@ -118,6 +116,8 @@ public class Hd2Health : MonoBehaviour
         if (playerShot)
             PlayPlayerHit();
         NoteCritical(before);
+        if (health > 0f)
+            NoteHitBy(LastAttacker);
         Changed?.Invoke(this);
         Hd2Team killerTeam = Hd2SpawnField.TeamOf(LastAttacker);
         Transform hitter = LastAttacker;

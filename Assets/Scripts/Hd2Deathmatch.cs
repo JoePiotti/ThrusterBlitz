@@ -45,6 +45,7 @@ public class Hd2Deathmatch : MonoBehaviour
 
     readonly List<Fighter> fighters = new List<Fighter>();
     float matchEndsAt;
+    bool finalWarned;
     bool hooked;
     Hd2Text banner;
     Transform bannerAnchor;
@@ -83,6 +84,8 @@ public class Hd2Deathmatch : MonoBehaviour
 
         if (Time.time >= matchEndsAt)
             Finish("Time");
+        else
+            finalWarned = Hd2TimeWarning.TickFinal(finalWarned, matchEndsAt - Time.time);
     }
 
     void LateUpdate()

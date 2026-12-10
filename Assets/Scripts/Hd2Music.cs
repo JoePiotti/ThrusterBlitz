@@ -7,7 +7,8 @@ using UnityEngine.SceneManagement;
 /// When the map loads, the playlist is shuffled into a running order at least as long as
 /// the mode's time limit, so no track repeats back to back (unless every other track has
 /// been disliked). Skip moves to the next track; when the order runs out, a new shuffle
-/// starts. Dislike skips the track and never plays it again (saved on the headset).
+/// starts. Music that stops for any reason (the track ended, or the sound output changed)
+/// is followed by the next track. Dislike skips the track and never plays it again (saved on the headset).
 /// The player can turn background music off in the Controls tab (Hd2Settings).
 /// </summary>
 public class Hd2Music : MonoBehaviour
@@ -17,6 +18,10 @@ public class Hd2Music : MonoBehaviour
     const float Volume = 0.7f;
     // Longest time limit (Payload Race, Control Point): used when the mode is not known.
     const float DefaultMatchSeconds = 900f;
+    // Quiet this long means the track is over, not just starting or resuming.
+    const float QuietSeconds = 0.5f;
+    // A track that hasn't loaded by now is passed over.
+    const float LoadSeconds = 5f;
 
     /// <summary>The music playing on this map, if any.</summary>
     public static Hd2Music Current { get; private set; }
@@ -31,7 +36,7 @@ public class Hd2Music : MonoBehaviour
     readonly List<AudioClip> order = new List<AudioClip>();
     int index = -1;
     AudioClip last;
-    bool wasPlaying;
+    float quietFor;
 
     /// <summary>The track playing now, or null.</summary>
     public AudioClip Track => index >= 0 && index < order.Count ? order[index] : null;
@@ -152,10 +157,24 @@ public class Hd2Music : MonoBehaviour
     {
         if (!Hd2Settings.BackgroundMusic)
             return;
-        // A track ended (not paused by the headset losing focus).
-        if (wasPlaying && !source.isPlaying && Application.isFocused && source.time <= 0.01f)
+        // Playing, or nothing to play (every track disliked).
+        if (Track == null || source.isPlaying)
+        {
+            quietFor = 0f;
+            return;
+        }
+
+        // Not while the headset is away from the game: it picks the track up again on return.
+        if (!Application.isFocused && !Application.isEditor)
+        {
+            quietFor = 0f;
+            return;
+        }
+
+        quietFor += Time.unscaledDeltaTime;
+        bool loading = source.clip != null && source.clip.loadState == AudioDataLoadState.Loading;
+        if (quietFor >= (loading ? LoadSeconds : QuietSeconds))
             PlayNext();
-        wasPlaying = source.isPlaying;
     }
 
     void OnSettingsChanged()
@@ -165,7 +184,6 @@ public class Hd2Music : MonoBehaviour
             if (source.isPlaying || Track != null)
             {
                 source.Stop();
-                wasPlaying = false;
                 Changed?.Invoke();
             }
         }
@@ -215,7 +233,6 @@ public class Hd2Music : MonoBehaviour
         {
             // Nothing left to play: every track disliked.
             source.Stop();
-            wasPlaying = false;
             Changed?.Invoke();
             return;
         }
@@ -224,7 +241,7 @@ public class Hd2Music : MonoBehaviour
         last = clip;
         source.clip = clip;
         source.Play();
-        wasPlaying = true;
+        quietFor = 0f;
         Changed?.Invoke();
     }
 

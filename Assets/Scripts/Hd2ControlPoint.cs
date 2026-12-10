@@ -43,6 +43,7 @@ public class Hd2ControlPoint : MonoBehaviour
     protected bool GatesOpen => gatesOpen;
     float gatesOpenAt;
     float matchEndsAt;
+    bool finalWarned;
 
     // What King of the Hill changes.
     protected virtual int GoalPoints => PointsToWin;
@@ -122,6 +123,13 @@ public class Hd2ControlPoint : MonoBehaviour
                 TimeLeft = 0f;
                 FinishByClock();
             }
+            else
+            {
+                // "10 seconds remain" cuts in; every other line waits for it.
+                finalWarned = Hd2TimeWarning.TickFinal(finalWarned, TimeLeft);
+                if (Hd2TimeWarning.Speaking && voice != null)
+                    voice.Stop();
+            }
         }
 
         if (!gatesOpen && Time.time >= gatesOpenAt)
@@ -138,7 +146,8 @@ public class Hd2ControlPoint : MonoBehaviour
 
         PumpLead();
 
-        Announce(AnnouncedTeam());
+        if (!Hd2TimeWarning.Speaking)
+            Announce(AnnouncedTeam());
         if (!gatesOpen)
             return;
 
@@ -210,6 +219,16 @@ public class Hd2ControlPoint : MonoBehaviour
         voice.Play();
     }
 
+    /// <summary>Plays an announcer line unless another is still playing. True when it started.</summary>
+    protected bool Say(AudioClip clip)
+    {
+        if (voice == null || clip == null || VoiceBusy())
+            return false;
+        voice.clip = clip;
+        voice.Play();
+        return true;
+    }
+
     void QueueLead(Hd2Team team)
     {
         AudioClip clip = team == Hd2Team.Red ? redLead : blueLead;
@@ -240,7 +259,7 @@ public class Hd2ControlPoint : MonoBehaviour
 
     bool VoiceBusy()
     {
-        if (voice != null && voice.isPlaying)
+        if (Hd2TimeWarning.Speaking || voice != null && voice.isPlaying)
             return true;
         return matchVoice != null && matchVoice.isPlaying;
     }
