@@ -12,6 +12,8 @@ using UnityEngine.Splines;
 /// Greybox for the "Cliffside Fortress" capture-the-flag map. Running it again deletes the
 /// "Fortress" object and rebuilds it, so hand edits belong outside that object (or stop
 /// running this once the layout is settled).
+/// It builds the greybox only: afterwards run Tools > HD2 > Apply Storybook Medieval Look to Fortress
+/// (Hd2MedievalLook) for the textures, decor and sky.
 ///
 /// Mirrored across z = 0: Blue keep at -z, Red keep at +z, flags 106 m apart.
 /// Heights: canyon floor 0 (L0), plateaus / village / tower floor 3.5 (L1),

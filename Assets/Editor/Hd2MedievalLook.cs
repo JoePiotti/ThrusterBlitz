@@ -83,25 +83,37 @@ static class Hd2MedievalLook
     static Pick Planks => new Pick("Planks", Map.World, 2f, 2f);
     static Pick Boards => new Pick("Boards", Map.World, 2f, 2f);
     static Pick Beam => new Pick("Beam", Map.Bands, 2f);
+    static Pick Meadow => new Pick("Grass", Map.World, 8f, 8f);
+    static Pick CliffFace => new Pick("Cliff", Map.World, 8f, 8f);
 
     [MenuItem("Tools/HD2/Apply Storybook Medieval Look (open scene)")]
     static void Apply()
     {
         var meshes = Object.FindObjectsByType<ProBuilderMesh>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         float floorY = FloorHeight(meshes);
+        int styled = StyleAll(meshes, RoleOf, floorY, out _);
+        Debug.Log("Medieval look: styled " + styled + " objects (ground at y=" + floorY.ToString("F2") + "). Save the scene to keep it.");
+    }
+
+    static int StyleAll(IEnumerable<ProBuilderMesh> meshes, System.Func<Transform, string> roleOf, float floorY, out List<string> skipped)
+    {
         Transform plane = FindMirrorPlane();
         origin = plane != null ? plane.position : Vector3.zero;
         var materials = new Dictionary<string, Material>();
         var missing = new HashSet<string>();
+        skipped = new List<string>();
         int styled = 0;
         foreach (var pb in meshes)
         {
             if (EditorUtility.IsPersistent(pb))
                 continue;
-            string role = RoleOf(pb.transform);
+            string role = roleOf(pb.transform);
             var renderer = pb.GetComponent<MeshRenderer>();
             if (role == null || renderer == null)
+            {
+                skipped.Add(pb.name);
                 continue;
+            }
 
             Undo.RegisterCompleteObjectUndo(new Object[] { pb, renderer }, "Storybook Medieval look");
             Style(pb, renderer, role, TeamOf(pb.transform), floorY, materials, missing);
@@ -113,7 +125,196 @@ static class Hd2MedievalLook
 
         if (missing.Count > 0)
             Debug.LogWarning("Medieval look: missing materials in " + Folder + ": " + string.Join(", ", missing));
-        Debug.Log("Medieval look: styled " + styled + " objects (ground at y=" + floorY.ToString("F2") + "). Save the scene to keep it.");
+        return styled;
+    }
+
+    // ---------------------------------------------------------------- Fortress
+    // The same storybook country for the Fortress CTF map (Hd2FortressMap), face by face:
+    //   ground, cliff tops, planters  - meadow grass
+    //   boundary cliffs, plateau and village ledge sides - layered cliff rock (strata level everywhere)
+    //   village ledge, canyon ramps   - cobbles
+    //   keep curtain walls            - coursed stone, a team banner in every 12 m bay
+    //   towers, bridge, watchtower, mill ruin, low walls, well, pedestal - castle stone, flagstone tops
+    //   merlons stone; roof trims and barracks trim - the team's heraldic band
+    //   village houses                - timber framing on plaster, plank roofs, beam lintels
+    //   decks, balconies, lofts, crates, carts, fences - planks, boards and beams
+    //   boulders and the ridge        - mossy rock
+    // Decor (no colliders): flagstone paving over each courtyard and spawn hall floor, a team
+    // flag on each corner tower and pennants on its merlons. The sky and ambient light are
+    // Payload Race's. Water, rails, flags, shields, signs and pickups keep their look.
+    const string FortressRoot = "Fortress";
+    const float FortL1 = 3.5f;
+
+    [MenuItem("Tools/HD2/Apply Storybook Medieval Look to Fortress (open scene)")]
+    static void ApplyFortressMenu()
+    {
+        ApplyFortress();
+    }
+
+    /// <summary>Batch entry: open Fortress, skin it, save it.</summary>
+    public static void ApplyFortressAndSave()
+    {
+        var scene = EditorSceneManager.OpenScene("Assets/Scenes/Fortress.unity", OpenSceneMode.Single);
+        if (ApplyFortress())
+            EditorSceneManager.SaveScene(scene);
+    }
+
+    static bool ApplyFortress()
+    {
+        Transform root = null;
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (t.name == FortressRoot && t.parent == null && !EditorUtility.IsPersistent(t))
+                root = t;
+        }
+
+        if (root == null)
+        {
+            Debug.LogWarning("Medieval look: no Fortress in the open scene.");
+            return false;
+        }
+
+        int decor = FortressDecor(root);
+        var meshes = root.GetComponentsInChildren<ProBuilderMesh>(true);
+        int styled = StyleAll(meshes, FortressRole, 0f, out List<string> skipped);
+        FortressSky();
+        var names = new SortedSet<string>(skipped);
+        Debug.Log("Medieval look (Fortress): styled " + styled + " objects, " + decor + " decor pieces. Left as they were: " +
+            string.Join(", ", names));
+        return true;
+    }
+
+    static string FortressRole(Transform t)
+    {
+        string n = t.name;
+        string parent = t.parent != null ? t.parent.name : "";
+        if (Under(t, "Medieval Decor"))
+            return n.EndsWith("Paving") ? "paving" : null;
+        if (n == "Water" || n.StartsWith("Water ") && !n.StartsWith("Water Edge") || n.StartsWith("Zipline") || Under(t, "Rails") ||
+            Under(t, "King of the Hill") || Under(t, "Game Modes") || Under(t, "Signs") || n.Contains("shield") || n.Contains("Score"))
+            return null;
+        if (Under(t, "Flag Stand Blue") || Under(t, "Flag Stand Red"))
+            return n == "Pedestal" ? "castle" : null;
+        if (n == "Ground")
+            return "floor";
+        if (n.StartsWith("Cliff") && parent == "Boundary")
+            return "cliff";
+        if (n == "Plateau")
+            return "plateau";
+        if (n == "Village Ledge")
+            return "ledge";
+        if (n == "Ridge" || n == "Boulder")
+            return "rock";
+        if (n == "River Ramp" || n == "Canyon Ramp")
+            return "path";
+        if (n.Contains("Merlon"))
+            return "merlon";
+        if (n == "Barracks Trim" || n.EndsWith("Roof Trim"))
+            return "band";
+        if (n == "Planter")
+            return "planter";
+        if (n == "Crate" || n == "Barricade" || n == "Cart" || n == "Table")
+            return "crate";
+        if (n == "Cliff Fence")
+            return "fence";
+        if (n == "Plank Village" || n == "Plank Tower" || n == "Loft" || n.StartsWith("Balcony") || n.StartsWith("Parapet"))
+            return "deck";
+        if (n.StartsWith("Upper Floor"))
+            return "floorslab";
+        if (n == "Hall Roof" || (n.StartsWith("Roof ") && Under(t, "Watchtower")))
+            return "roofslab";
+        if (parent == "House Hollow")
+            return n == "Roof" ? "flatroof" : "cottage";
+        if (n == "House Cliff" || n == "House End")
+            return "cottage";
+        if (n == "Bridge Pillar")
+            return "pillar";
+        if (Under(t, "Keep") && n != "Corner Tower" && n != "Rampart Ramp" && (n.Contains("Wall") || n.Contains("Lintel") || n == "Barracks"))
+            return "keep";
+        // everything else of stone: corner towers, rampart ramps, bridge spans, the watchtower,
+        // the mill ruin, low walls, the fallen column, millstone, well, water edges
+        if (Under(t, FortressRoot))
+            return "castle";
+        return null;
+    }
+
+    static int FortressDecor(Transform root)
+    {
+        Mesh flag = ClothMesh("MV_FlagMesh", false);
+        Mesh pennant = ClothMesh("MV_PennantMesh", true);
+        Material pole = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Beam.mat");
+        int made = 0;
+        foreach (string side in new[] { "Blue", "Red" })
+        {
+            Transform sideRoot = root.Find(side + " Side");
+            if (sideRoot == null)
+                continue;
+            Transform old = sideRoot.Find("Medieval Decor");
+            if (old != null)
+                Undo.DestroyObjectImmediate(old.gameObject);
+            var decor = new GameObject("Medieval Decor").transform;
+            Undo.RegisterCreatedObjectUndo(decor.gameObject, "Medieval decor");
+            decor.SetParent(sideRoot, false);
+            Material cloth = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Flag" + side + ".mat");
+
+            // Paving over the courtyard and the spawn hall floor (the plateau top is meadow
+            // elsewhere): x between the side walls, z from the hall's back wall to the front wall.
+            Transform keep = sideRoot.Find("Keep");
+            if (keep != null)
+            {
+                float s = Mathf.Sign(keep.GetComponentInChildren<Renderer>().bounds.center.z);
+                float z0 = s * 67f, z1 = s * 46f;
+                var paving = ShapeGenerator.GenerateCube(PivotLocation.Center, new Vector3(28f, 0.02f, Mathf.Abs(z1 - z0)));
+                paving.name = "Courtyard Paving";
+                paving.transform.SetParent(decor, false);
+                paving.transform.position = new Vector3(0f, FortL1 + 0.01f, (z0 + z1) * 0.5f);
+                paving.ToMesh();
+                paving.Refresh();
+                paving.GetComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(Folder + "MV_Flagstone.mat");
+                made++;
+            }
+
+            foreach (var r in sideRoot.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Transform t = r.transform;
+                if (Under(t, "Medieval Decor"))
+                    continue;
+                Bounds b = r.bounds;
+                // cloth flies out toward the middle of the map
+                var fly = new Vector3(0f, 0f, -Mathf.Sign(b.center.z));
+                if (t.name == "Corner Tower")
+                {
+                    Place(decor, "Tower Flag", new Vector3(b.center.x, b.max.y, b.center.z), 4.5f, 0.07f, 2.0f, 1f, flag, cloth, pole, fly);
+                    made++;
+                }
+                else if (t.name == "Tower Merlon")
+                {
+                    Place(decor, "Pennant", new Vector3(b.center.x, b.max.y, b.center.z), 2.0f, 0.04f, 1.0f, 1f, pennant, cloth, pole, fly);
+                    made++;
+                }
+            }
+        }
+
+        return made;
+    }
+
+    // Payload Race's painted sky and the trilight ambient that goes with it.
+    static void FortressSky()
+    {
+        var sky = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath("c96d6cb0cfd561c3c02395d97f7ce850"));
+        if (sky == null)
+        {
+            Debug.LogWarning("Medieval look: Payload Race's sky material is missing.");
+            return;
+        }
+
+        RenderSettings.skybox = sky;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.92f, 0.96f, 1.05f);
+        RenderSettings.ambientEquatorColor = new Color(0.88f, 0.84f, 0.76f);
+        RenderSettings.ambientGroundColor = new Color(0.52f, 0.48f, 0.4f);
+        RenderSettings.ambientIntensity = 1.54f;
+        DynamicGI.UpdateEnvironment();
     }
 
     // ---------------------------------------------------------------- decor
@@ -364,12 +565,15 @@ static class Hd2MedievalLook
     }
 
     static void Place(Transform parent, string name, Vector3 foot, float height, float radius, float clothLength,
-        float toward, Mesh clothMesh, Material cloth, Material poleMat)
+        float toward, Mesh clothMesh, Material cloth, Material poleMat, Vector3 fly = default)
     {
         var holder = new GameObject(name).transform;
         holder.SetParent(parent, false);
         holder.position = foot;
-        holder.rotation = Quaternion.LookRotation(new Vector3(0f, 0f, 1f)) * Quaternion.Euler(0f, toward > 0f ? 0f : 180f, 0f);
+        // The cloth runs along the holder's +x: toward +-x, or along fly when it is given.
+        holder.rotation = fly != Vector3.zero
+            ? Quaternion.LookRotation(Vector3.Cross(fly.normalized, Vector3.up))
+            : Quaternion.LookRotation(new Vector3(0f, 0f, 1f)) * Quaternion.Euler(0f, toward > 0f ? 0f : 180f, 0f);
         Vector3 s = holder.lossyScale;
         holder.localScale = new Vector3(1f / s.x, 1f / s.y, 1f / s.z);
 
@@ -529,6 +733,46 @@ static class Hd2MedievalLook
 
         switch (role)
         {
+            // ---- Fortress
+            case "cliff":
+                return vertical ? CliffFace : up ? Meadow : KeepFace;
+            case "plateau":
+                return up ? Meadow : vertical ? CliffFace : KeepFace;
+            case "ledge":
+                return up ? new Pick("Cobble", Map.World, 2.5f, 2.5f) : vertical ? CliffFace : KeepFace;
+            case "rock":
+                return new Pick("Rock", Map.World, 4f, 4f);
+            case "path":
+                return up ? new Pick("Cobble", Map.World, 2.5f, 2.5f) : Stone;
+            case "keep":
+                if (vertical)
+                {
+                    // 12 m bays with a banner each; a stretch too narrow for one shows the plain wall between
+                    if (team == null)
+                        return Stone;
+                    bool narrow = f.area / Mathf.Max(0.01f, f.height) < RampartMinWidth;
+                    return new Pick("Keep" + team, narrow ? Map.Gap : Map.Bays, 12f, 7.5f);
+                }
+                return up ? Flags : Stone;
+            case "planter":
+                return up ? Meadow : Stone;
+            case "crate":
+                return up ? Planks : Boards;
+            case "fence":
+                return vertical ? Beam : Planks;
+            case "floorslab":
+            case "flatroof":
+                return up ? Planks : down ? Boards : Beam;
+            case "roofslab":
+                return up ? Flags : down ? Boards : Stone;
+            case "cottage":
+                // one 4 m storey from the ledge (3.5 m) to the roofs (7.5 m): sill and top plate on those lines
+                if (vertical)
+                    return f.height <= 1.5f ? Beam : new Pick("TimberPlaster", Map.World, 3f, 3.75f);
+                return up ? Planks : Boards;
+            case "paving":
+                return up ? Flags : KeepFace;
+
             case "floor":
                 return up ? new Pick("Grass", Map.World, 8f, 8f) : KeepFace;
 
