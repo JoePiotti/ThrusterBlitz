@@ -1898,14 +1898,17 @@ public class Hd2Body : MonoBehaviour
     readonly Dictionary<Transform, Vector3> gripFingerLocal = new Dictionary<Transform, Vector3>();
     readonly Dictionary<Transform, Vector3> gripBackLocal = new Dictionary<Transform, Vector3>();
     readonly Dictionary<Transform, Vector3> gripThumbLocal = new Dictionary<Transform, Vector3>();
+    readonly Dictionary<Transform, Vector3> gripAcrossLocal = new Dictionary<Transform, Vector3>();
 
-    // An empty hand closes round the controller the way it is really held: fingers along its
-    // forward, thumb on top. Taken from the hand's own bones, so either hand of any rig fits.
+    // An empty hand closes round the controller the way it is really held: knuckles pointing
+    // where a gun would shoot (the controller's -Y, as in TurnGunToController) and the row of
+    // knuckles running down the grip, index on top (the grip runs up the controller's +Z).
+    // Taken from the hand's own bones, so either hand of any rig fits.
     void HoldEmpty(Transform hand, Transform target)
     {
         CacheGripAxes(hand);
-        if (gripFingerLocal.TryGetValue(hand, out Vector3 finger) && gripThumbLocal.TryGetValue(hand, out Vector3 thumb))
-            hand.rotation = MapAxes(finger, thumb, target.forward, target.up);
+        if (gripFingerLocal.TryGetValue(hand, out Vector3 finger) && gripAcrossLocal.TryGetValue(hand, out Vector3 across))
+            hand.rotation = MapAxes(finger, across, -target.up, -target.forward);
         else
             hand.rotation = target.rotation * Quaternion.Euler(0f, 180f, 0f);
     }
@@ -1961,6 +1964,12 @@ public class Hd2Body : MonoBehaviour
             return;
         finger.Normalize();
         gripFingerLocal[hand] = finger;
+
+        // Index knuckle to pinky knuckle, in the hand's space.
+        Transform index = Find(hand, "Index" + side);
+        Transform pinky = Find(hand, "Pinky" + side);
+        if (index != null && pinky != null && (pinky.position - index.position).sqrMagnitude > 0.000001f)
+            gripAcrossLocal[hand] = hand.InverseTransformDirection(pinky.position - index.position).normalized;
 
         Vector3 back = Vector3.up;
         if (thumb != null && thumb.localPosition.sqrMagnitude > 0.0001f)
@@ -2354,6 +2363,7 @@ public class Hd2Body : MonoBehaviour
 
         string side = hand.name.EndsWith("R") ? ".R" : ".L";
         string[] names = { "Index", "Middle", "Ring", "Pinky" };
+        Vector3 palm = PalmFromBones(hand, side);
         for (int i = 0; i < names.Length; i++)
         {
             Transform bone = Find(hand, names[i] + side);
@@ -2366,8 +2376,8 @@ public class Hd2Body : MonoBehaviour
             if (tip == null)
                 continue;
 
-            RememberHinge(hand, bone, mid);
-            RememberHinge(hand, mid, tip);
+            RememberHinge(hand, bone, mid, palm);
+            RememberHinge(hand, mid, tip, palm);
             if (!fingerAxis.ContainsKey(hand))
             {
                 fingerAxis[hand] = hand.InverseTransformDirection(bone.position - hand.position).normalized;
@@ -2393,11 +2403,30 @@ public class Hd2Body : MonoBehaviour
         }
     }
 
-    void RememberHinge(Transform hand, Transform bone, Transform child)
+    // The way the palm faces, from the hand's own bones: across the knuckles from index to
+    // pinky, turned by the fingers' direction. The right hand is the mirror image, so its
+    // cross product comes out the other way. Down (the old guess) if the bones are missing.
+    static Vector3 PalmFromBones(Transform hand, string side)
+    {
+        Transform index = Find(hand, "Index" + side);
+        Transform middle = Find(hand, "Middle" + side);
+        Transform pinky = Find(hand, "Pinky" + side);
+        if (index == null || middle == null || pinky == null)
+            return Vector3.down;
+        Vector3 along = middle.position - hand.position;
+        Vector3 across = pinky.position - index.position;
+        Vector3 palm = Vector3.Cross(along, across);
+        if (palm.sqrMagnitude < 0.000001f)
+            return Vector3.down;
+        return (side == ".R" ? -palm : palm).normalized;
+    }
+
+    // Fingers bend toward the palm.
+    void RememberHinge(Transform hand, Transform bone, Transform child, Vector3 palm)
     {
         fingerRest[bone] = bone.localRotation;
         Vector3 dir = child.position - bone.position;
-        Vector3 axis = Vector3.Cross(dir, Vector3.down);
+        Vector3 axis = Vector3.Cross(dir, palm);
         if (axis.sqrMagnitude < 0.0001f)
             axis = Vector3.Cross(dir, Vector3.forward);
         fingerHinge[bone] = hand.InverseTransformDirection(axis.normalized);
