@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 ///
 /// The first vote starts a 30 second timer. Votes can be changed until it ends; then the mode
 /// with the most votes wins (a draw is decided at random), the start button rises out of the
-/// floor, and the match begins when someone presses it. A player who leaves takes their vote
+/// floor, and when someone presses it the ship jumps (Hd2Warp) and the match begins. A player who leaves takes their vote
 /// along, and with no votes left the timer stops.
 ///
 /// Online the server counts (Hd2NetLobby carries the state to everyone and the votes back).
@@ -27,7 +27,9 @@ public class Hd2Lobby : MonoBehaviour
     {
         Waiting,
         Voting,
-        Decided
+        Decided,
+        /// <summary>The button was pressed: the ship is jumping, and the match loads at the end.</summary>
+        Jumping
     }
 
     /// <summary>One cell of the voting screen: a game mode on a map.</summary>
@@ -103,6 +105,9 @@ public class Hd2Lobby : MonoBehaviour
     float endsAt;
     float risen;
     bool started;
+    float jumpAt;
+    bool jumpShown;
+    Hd2Warp warp;
     bool rising;
     float nextStartAsk;
     Vector3 buttonUp;
@@ -173,6 +178,7 @@ public class Hd2Lobby : MonoBehaviour
             Follow();
         RaiseButton();
         WatchButton();
+        ShowJump();
     }
 
     void LateUpdate()
@@ -185,7 +191,7 @@ public class Hd2Lobby : MonoBehaviour
     /// <summary>The local player picks an option on the screen.</summary>
     public void Vote(int option)
     {
-        if (State == Phase.Decided || !CanVote(option) || option == MyVote)
+        if (State >= Phase.Decided || !CanVote(option) || option == MyVote)
             return;
         MyVote = option;
         if (click != null)
@@ -199,7 +205,7 @@ public class Hd2Lobby : MonoBehaviour
     /// <summary>Whoever counts: a player votes, or moves their vote.</summary>
     public void TakeVote(int voter, int option)
     {
-        if (!Counting || State == Phase.Decided || !CanVote(option))
+        if (!Counting || State >= Phase.Decided || !CanVote(option))
             return;
         votes[voter] = option;
         if (State == Phase.Waiting)
@@ -223,13 +229,14 @@ public class Hd2Lobby : MonoBehaviour
             if (votes.Count == 0)
                 StartOver();
         }
-        else if (State == Phase.Decided && playersLeft <= 0)
+        else if (State >= Phase.Decided && playersLeft <= 0)
             StartOver();
     }
 
     void StartOver()
     {
         votes.Clear();
+        started = false;
         State = Phase.Waiting;
         Winner = -1;
         MyVote = -1;
@@ -252,6 +259,9 @@ public class Hd2Lobby : MonoBehaviour
             State = Phase.Decided;
             Debug.Log("Hd2 lobby chose " + Columns[Options[Winner].Column] + " " + Options[Winner].Label);
         }
+
+        if (State == Phase.Jumping && Time.unscaledTime >= jumpAt)
+            Arrive();
 
         if (Online && Hd2NetLobby.Current != null)
             Hd2NetLobby.Current.Publish(State, SecondsLeft, Winner, counts);
@@ -298,7 +308,7 @@ public class Hd2Lobby : MonoBehaviour
     {
         if (startButton == null)
             return;
-        bool up = State == Phase.Decided;
+        bool up = State >= Phase.Decided;
         if (up && !rising && riseSound != null)
             AudioSource.PlayClipAtPoint(riseSound, transform.TransformPoint(buttonUp), 0.8f);
         rising = up;
@@ -343,12 +353,23 @@ public class Hd2Lobby : MonoBehaviour
         StartMatch();
     }
 
-    /// <summary>Whoever counts: begins the chosen match. Ignored until a mode is chosen.</summary>
+    /// <summary>Whoever counts: the button was pressed, so the ship jumps. Ignored until a mode is chosen.</summary>
     public void StartMatch()
     {
         if (!Counting || started || State != Phase.Decided || Winner < 0)
             return;
         started = true;
+        State = Phase.Jumping;
+        jumpAt = Time.unscaledTime + Hd2Warp.Seconds;
+        Debug.Log("Hd2 lobby jumps to " + Columns[Options[Winner].Column] + " " + Options[Winner].Label);
+    }
+
+    // Whoever counts: the jump is over, so the match begins.
+    void Arrive()
+    {
+        if (!started)
+            return;
+        started = false;
         Option option = Options[Winner];
         if (Online)
         {
@@ -359,6 +380,22 @@ public class Hd2Lobby : MonoBehaviour
         PracticeHome = true;
         Hd2GameMode.Selected = option.Mode;
         SceneManager.LoadScene(option.Scene);
+    }
+
+    // Everyone sees and hears the jump, the server's game too when it has a screen.
+    void ShowJump()
+    {
+        bool jumping = State == Phase.Jumping;
+        if (jumping == jumpShown)
+            return;
+        jumpShown = jumping;
+        if (jumping)
+            warp = Hd2Warp.Begin();
+        else if (warp != null)
+        {
+            warp.Stop();
+            warp = null;
+        }
     }
 
     // ---------------------------------------------------------------- weapons

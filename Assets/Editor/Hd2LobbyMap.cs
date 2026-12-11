@@ -7,8 +7,9 @@ using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Builds the Lobby scene (HD2 > Build Lobby): the hall of a large, elegant spaceship with
-/// windows onto space. The voting screen is on the front wall (+Z), the ten starting places
+/// Builds the Lobby scene (HD2 > Build Lobby): the hall of a large, elegant spaceship.
+/// Space shows only through the ceiling and beside the screen; every other wall is closed, as if
+/// the rest of the ship lies behind it. The voting screen is on the front wall (+Z), the ten starting places
 /// circle the start button in the middle, and a shielded target practice base opens off each
 /// side, blue on the left and red on the right.
 ///
@@ -45,7 +46,7 @@ public static class Hd2LobbyMap
     const float HoleRadius = 0.72f;
     const float SpawnRadius = 4.05f;
 
-    static Material pearl, panel, slate, marble, navy, gold, warm, glass, dark, blueGlow, redGlow, cushion, red, white;
+    static Material pearl, panel, slate, marble, navy, gold, warm, glass, dark, blueGlow, redGlow, cushion, walnut, tile, red, white;
 
     static Vector3 Direction(float degrees) => Hd2LobbyShell.Direction(degrees);
 
@@ -168,11 +169,13 @@ public static class Hd2LobbyMap
         {
             Material team = side < 0f ? blueGlow : redGlow;
             float x = side * HalfX;
-            // Long windows before and after the practice base, and a closed wall around its doorway.
-            SideWindow(hall, x, BackZ, -10f);
-            SideWindow(hall, x, -10f, -4f);
-            SideWindow(hall, x, -4f, 2f);
-            SideWindow(hall, x, 14f, FrontZ);
+            // Between the ribs: wood slats and lamp panels in turn, and a plain wall around the doorway.
+            SlatBay(hall, x, BackZ, -10f);
+            LampBay(hall, x, -10f, -4f);
+            SlatBay(hall, x, -4f, 2f);
+            SlatBay(hall, x, 14f, FrontZ);
+            Wainscot(hall, x, 2f, DoorZ0 - 0.22f);
+            Wainscot(hall, x, DoorZ1 + 0.22f, 14f);
             SideWall(hall, panel, x, 2f, DoorZ0, 0f, WallTop);
             SideWall(hall, panel, x, DoorZ1, 14f, 0f, WallTop);
             SideWall(hall, panel, x, DoorZ0, DoorZ1, DoorTop, WallTop);
@@ -196,7 +199,6 @@ public static class Hd2LobbyMap
             Rib(hall, z);
 
         EndWall(hall, FrontZ, BackZ, new[] { -14.4f, -8.4f, 8.4f, 14.4f }, 0.9f, 7.2f, new[] { true, false, true });
-        EndWall(hall, BackZ, FrontZ, new[] { -13.2f, -4.4f, 4.4f, 13.2f }, 0.7f, 8.4f, new[] { true, true, true });
 
         // Curved benches facing the middle, with the way in from every side left open.
         for (int i = 0; i < 4; i++)
@@ -223,6 +225,7 @@ public static class Hd2LobbyMap
         }
 
         hall.Finish("Hall", root);
+        BackWall(root);
     }
 
     // Where a direction from the middle meets the hall's walls.
@@ -244,15 +247,90 @@ public static class Hd2LobbyMap
             new Vector3(x, y0, z0), new Vector3(x, y1, z0), new Vector3(x, y1, z1), new Vector3(x, y0, z1));
     }
 
-    static void SideWindow(Hd2LobbyShell shell, float x, float z0, float z1)
+    // A raised piece of a wall: turned from "along the wall, up, off the wall" into the hall.
+    delegate void Piece(Material m, float a0, float y0, float a1, float y1, float from, float to);
+
+    static Piece OnSide(Hd2LobbyShell shell, float x)
     {
-        const float sill = 0.7f, top = 6.1f;
-        SideWall(shell, panel, x, z0, z1, 0f, sill);
-        SideWall(shell, glass, x, z0, z1, sill, top);
-        SideWall(shell, panel, x, z0, z1, top, WallTop);
-        float into = x - Mathf.Sign(x) * 0.16f;
-        shell.Box(gold, x, sill, z0, into, sill + 0.07f, z1);
-        shell.Box(gold, x, top - 0.07f, z0, into, top, z1);
+        float s = Mathf.Sign(x);
+        return (m, a0, y0, a1, y1, from, to) => shell.Box(m, x - s * from, y0, a0, x - s * to, y1, a1);
+    }
+
+    // The lower part of the walls: dark, with a gold rail.
+    static void Wainscot(Hd2LobbyShell shell, float x, float z0, float z1) => Wainscot(OnSide(shell, x), z0, z1);
+
+    static void Wainscot(Piece wall, float a0, float a1)
+    {
+        wall(slate, a0, 0.12f, a1, 1.05f, 0f, 0.05f);
+        wall(gold, a0, 1.05f, a1, 1.11f, 0f, 0.09f);
+    }
+
+    // Upright wood slats in a gold frame, with light coming from behind at the top and bottom.
+    static void Slats(Piece wall, float a0, float a1, float y0, float y1)
+    {
+        const float pitch = 0.32f, wide = 0.2f, gap = 0.16f;
+        wall(dark, a0, y0, a1, y1, 0f, 0.02f);
+        Frame(wall, a0, a1, y0, y1);
+        wall(warm, a0, y0, a1, y0 + 0.06f, 0.02f, 0.05f);
+        wall(warm, a0, y1 - 0.06f, a1, y1, 0.02f, 0.05f);
+        int count = Mathf.FloorToInt((a1 - a0 - 0.1f) / pitch);
+        float first = (a0 + a1) * 0.5f - (count - 1) * pitch * 0.5f;
+        for (int i = 0; i < count; i++)
+        {
+            float a = first + i * pitch;
+            wall(walnut, a - wide * 0.5f, y0 + gap, a + wide * 0.5f, y1 - gap, 0.02f, 0.1f);
+        }
+    }
+
+    static void Frame(Piece wall, float a0, float a1, float y0, float y1)
+    {
+        const float w = 0.06f, deep = 0.13f;
+        wall(gold, a0 - w, y0 - w, a1 + w, y0, 0f, deep);
+        wall(gold, a0 - w, y1, a1 + w, y1 + w, 0f, deep);
+        wall(gold, a0 - w, y0, a0, y1, 0f, deep);
+        wall(gold, a1, y0, a1 + w, y1, 0f, deep);
+    }
+
+    static void SlatBay(Hd2LobbyShell shell, float x, float z0, float z1)
+    {
+        SideWall(shell, panel, x, z0, z1, 0f, WallTop);
+        Wainscot(shell, x, z0, z1);
+        Slats(OnSide(shell, x), z0 + 0.65f, z1 - 0.65f, 1.45f, 5.95f);
+    }
+
+    // Three tall light panels with a lamp in each gap.
+    static void LampBay(Hd2LobbyShell shell, float x, float z0, float z1)
+    {
+        SideWall(shell, panel, x, z0, z1, 0f, WallTop);
+        Wainscot(shell, x, z0, z1);
+        Piece wall = OnSide(shell, x);
+        float a0 = z0 + 0.65f, third = (z1 - z0 - 1.3f) / 3f;
+        for (int i = 0; i < 3; i++)
+        {
+            float a = a0 + third * i;
+            wall(pearl, a + 0.11f, 1.45f, a + third - 0.11f, 5.95f, 0f, 0.07f);
+            if (i == 0)
+                continue;
+            wall(gold, a - 0.07f, 2.5f, a + 0.07f, 4.7f, 0f, 0.1f);
+            wall(warm, a - 0.035f, 2.6f, a + 0.035f, 4.6f, 0.1f, 0.15f);
+        }
+    }
+
+    // The wall behind the players, plain and an object of its own: a merch store is planned here.
+    static void BackWall(Transform root)
+    {
+        Transform area = new GameObject("Back Wall").transform;
+        area.SetParent(root, false);
+        var shell = new Hd2LobbyShell();
+        EndWall(shell, BackZ, FrontZ, new[] { -HalfX, HalfX }, 0f, 0f, new[] { false });
+        Piece wall = (m, a0, y0, a1, y1, from, to) => shell.Box(m, a0, y0, BackZ + from, a1, y1, BackZ + to);
+        Wainscot(wall, -HalfX, HalfX);
+        wall(warm, -HalfX, 0.05f, HalfX, 0.11f, 0f, 0.05f);
+        const int panels = 8;
+        const float from0 = -14.8f, wide = 3.7f;
+        for (int i = 0; i < panels; i++)
+            wall(pearl, from0 + i * wide + 0.1f, 1.45f, from0 + (i + 1) * wide - 0.1f, 6.6f, 0f, 0.07f);
+        shell.Finish("Back Wall", area);
     }
 
     // An arch over the whole hall: pearl, with a gold edge and a line of warm light inside it.
@@ -442,11 +520,17 @@ public static class Hd2LobbyMap
         foreach (float z in new[] { BaseZ0, BaseZ1 })
         {
             float inward = Mathf.Sign(8f - z);
-            Face(panel, new Vector3(near, 0, z), new Vector3(near, sill, z), new Vector3(far, sill, z), new Vector3(far, 0, z));
-            Face(glass, new Vector3(near, sill, z), new Vector3(near, top, z), new Vector3(far, top, z), new Vector3(far, sill, z));
-            Face(panel, new Vector3(near, top, z), new Vector3(near, BaseTop, z), new Vector3(far, BaseTop, z), new Vector3(far, top, z));
+            Face(panel, new Vector3(near, 0, z), new Vector3(near, BaseTop, z), new Vector3(far, BaseTop, z), new Vector3(far, 0, z));
             shell.Box(gold, near, sill, z, far, sill + 0.06f, z + inward * 0.12f);
             shell.Box(gold, near, top - 0.06f, z, far, top, z + inward * 0.12f);
+            // Dark tiles between the two rails.
+            const int tiles = 12;
+            for (int i = 0; i < tiles; i++)
+            {
+                float x0 = Mathf.Lerp(near, far, (float)i / tiles), x1 = Mathf.Lerp(near, far, (i + 1f) / tiles);
+                shell.Box(tile, x0 + s * 0.06f, sill + 0.14f, z, x1 - s * 0.06f, top - 0.14f, z + inward * 0.06f);
+            }
+
             // None beside the pickups, whose light would wash it out.
             for (int i = 2; i < 6; i++)
             {
@@ -463,20 +547,6 @@ public static class Hd2LobbyMap
         foreach (float z in new[] { 4.6f, 8f, 11.4f })
             shell.Box(team, far, 0.4f, z - 0.03f, far - s * 0.04f, BaseTop - 0.4f, z + 0.03f);
         shell.Finish(name, area);
-
-        // The outside of the base, seen from the hall's windows. Open along its own windows.
-        var hull = new Hd2LobbyShell();
-        float hullNear = s * (HalfX + 0.1f), hullFar = s * (BaseFar + 0.5f);
-        const float h0 = BaseZ0 - 0.4f, h1 = BaseZ1 + 0.4f, hy0 = -1.2f, hy1 = BaseTop + 0.4f;
-        foreach (float z in new[] { h0, h1 })
-        {
-            var outside = new Vector3(middle.x, 2f, z + Mathf.Sign(z - 8f) * 10f);
-            hull.Facing(slate, outside, new Vector3(hullNear, hy0, z), new Vector3(hullNear, sill, z), new Vector3(hullFar, sill, z), new Vector3(hullFar, hy0, z));
-            hull.Facing(slate, outside, new Vector3(hullNear, top, z), new Vector3(hullNear, hy1, z), new Vector3(hullFar, hy1, z), new Vector3(hullFar, top, z));
-        }
-
-        hull.Facing(slate, new Vector3(middle.x, 50f, 8f), new Vector3(hullNear, hy1, h0), new Vector3(hullNear, hy1, h1), new Vector3(hullFar, hy1, h1), new Vector3(hullFar, hy1, h0));
-        hull.Finish(name + " Hull", area);
 
         var zone = area.gameObject.AddComponent<Hd2LobbyBase>();
         zone.team = side;
@@ -536,9 +606,11 @@ public static class Hd2LobbyMap
         dummy.transform.localPosition = new Vector3(s * 32f, 0f, 11f);
         dummy.transform.localRotation = Quaternion.LookRotation(new Vector3(-s, 0f, 0f));
         var bot = dummy.AddComponent<Hd2PracticeBot>();
-        bot.robotPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Hd2PracticeBotSetup.PrefabPath);
-        // This robot already stands upright.
+        // Placed standing, the way Hd2PracticeBotSetup does it on every map it opens.
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>(Hd2PracticeBotSetup.ModelPath);
+        bot.robotPrefab = model;
         bot.robotEuler = Vector3.zero;
+        PrefabUtility.InstantiatePrefab(model, dummy.transform).name = "PracticeRobot";
 
         Sign(area, blue ? "Blue target practice" : "Red target practice", new Vector3(s * (HalfX - 0.06f), 4.95f, 8f), new Vector3(s, 0f, 0f), 8f,
             blue ? new Color(0.55f, 0.78f, 1f) : new Color(1f, 0.6f, 0.52f));
@@ -711,8 +783,8 @@ public static class Hd2LobbyMap
         if (sky == null)
         {
             sky = new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/MainMenu/SpaceSky.mat"));
-            // Turned so the planet stands in the big window behind the players.
-            sky.SetFloat("_Rotation", 238f);
+            // Turned so the planet stands in the window to the right of the screen.
+            sky.SetFloat("_Rotation", 24f);
             sky.SetFloat("_Exposure", 1.25f);
             AssetDatabase.CreateAsset(sky, path);
         }
@@ -744,6 +816,9 @@ public static class Hd2LobbyMap
         dark = Mat("LB_Dark", new Color(0.05f, 0.06f, 0.085f), 0.5f, 0f);
         gold = Mat("LB_Gold", new Color(0.85f, 0.62f, 0.3f), 0.6f, 0.35f);
         cushion = Mat("LB_Cushion", new Color(0.16f, 0.24f, 0.42f), 0.15f, 0f);
+        walnut = Mat("LB_Walnut", new Color(0.36f, 0.22f, 0.13f), 0.45f, 0f);
+        // Unlit: the pickups' strong lights would glare on it.
+        tile = Glow("LB_Tile", new Color(0.115f, 0.125f, 0.15f), 1f);
         white = Mat("LB_TargetWhite", new Color(0.92f, 0.91f, 0.88f), 0.2f, 0f);
         red = Mat("LB_TargetRed", new Color(0.8f, 0.14f, 0.12f), 0.2f, 0f);
         warm = Glow("LB_Warm", new Color(1f, 0.91f, 0.78f), 1f);

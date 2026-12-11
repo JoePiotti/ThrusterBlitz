@@ -229,7 +229,7 @@ public class Hd2VoteScreen : MonoBehaviour
             }
 
             Color color = Hd2Lobby.CanVote(cell.option) ? CellColor : OffColor;
-            if (lobby.State == Hd2Lobby.Phase.Decided)
+            if (lobby.State >= Hd2Lobby.Phase.Decided)
             {
                 if (cell.option == lobby.Winner)
                     color = Color.Lerp(WinColor, WinColor * 0.7f, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f));
@@ -264,7 +264,8 @@ public class Hd2VoteScreen : MonoBehaviour
             default:
                 Hd2Lobby.Option won = Hd2Lobby.Options[Mathf.Clamp(lobby.Winner, 0, Hd2Lobby.Options.Length - 1)];
                 timer.text = Hd2Lobby.Columns[won.Column] + ": " + won.Label;
-                hint.text = "Press the button in the middle of the room to start";
+                hint.text = lobby.State == Hd2Lobby.Phase.Jumping ? "Jumping to the match"
+                    : "Press the button in the middle of the room to start";
                 break;
         }
 
