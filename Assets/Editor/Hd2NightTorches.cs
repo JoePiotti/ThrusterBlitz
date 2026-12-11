@@ -14,11 +14,25 @@ public static class Hd2NightTorches
 {
     const string Folder = "Assets/Art/Night";
     const float Spacing = 13f;
+    // Fortress is tighter (keeps, a village street): torches closer together.
+    const float FortressSpacing = 9f;
+    static float spacing = Spacing;
     const int MaxPerSide = 22;
+    // Fortress: as many torch lights as Payload Race ends up with (32), for the Quest.
+    const int FortressMaxPerSide = 16;
     const float TorchHeight = 2.3f;
     const float Grid = 2.5f;
 
-    static readonly string[] SkipRoots = { "Payload", "Pickups", "VRPlayer", "Bots", "Finish Banner", "Spline", "MirrorPlane", "Medieval Decor", "Support" };
+    static readonly string[] SkipRoots = { "Payload", "Pickups", "VRPlayer", "Bots", "Finish Banner", "Spline", "MirrorPlane", "Medieval Decor", "Support",
+        "Night Mode", "Water", "Zipline", "Rails", "King of the Hill", "Game Modes", "Flag Stand", "Spawns" };
+
+    // Fortress: torches hang on built walls only, not on the cliffs, the plateau and ledge
+    // sides or the rocks (those still count as floor and as the wall behind a torch's light).
+    static readonly string[] NaturalRock = { "Cliff", "Plateau", "Village Ledge", "Ridge", "Boulder", "Ground" };
+
+    // Payload Race leaves its raised platforms (decks) out; on Fortress the keep walls, the
+    // plateau and the ledges are platforms too, so they count there.
+    static bool skipPlatforms = true;
 
     [MenuItem("HD2/Night Mode/Place Torches")]
     public static void Place()
@@ -55,10 +69,10 @@ public static class Hd2NightTorches
         int perSide = 0;
         foreach (Spot s in spots)
         {
-            if (perSide >= MaxPerSide)
+            if (perSide >= (skipPlatforms ? MaxPerSide : FortressMaxPerSide))
                 break;
             Spot m = Mirror(s, mirrorPoint, mirrorNormal);
-            if (!Clear(picked, s.pos) || !Clear(picked, m.pos) || (s.pos - m.pos).magnitude < Spacing * 0.6f)
+            if (!Clear(picked, s.pos) || !Clear(picked, m.pos) || (s.pos - m.pos).magnitude < spacing * 0.6f)
                 continue;
             if (!WallAt(m))
                 continue;
@@ -86,7 +100,7 @@ public static class Hd2NightTorches
     static bool Clear(List<Spot> picked, Vector3 p)
     {
         foreach (Spot s in picked)
-            if ((s.pos - p).sqrMagnitude < Spacing * Spacing)
+            if ((s.pos - p).sqrMagnitude < spacing * spacing)
                 return false;
         return true;
     }
@@ -95,6 +109,10 @@ public static class Hd2NightTorches
     {
         mirror = null;
         GameObject map = GameObject.Find("map");
+        skipPlatforms = map != null;
+        spacing = skipPlatforms ? Spacing : FortressSpacing;
+        if (map == null)
+            map = GameObject.Find("Fortress");
         var b = new Bounds();
         bool first = true;
         foreach (var c in map.GetComponentsInChildren<Collider>())
@@ -103,6 +121,13 @@ public static class Hd2NightTorches
             else b.Encapsulate(c.bounds);
         }
         Transform m = map.transform.Find("MirrorPlane");
+        if (m == null)
+        {
+            // Fortress keeps its MirrorPlane at the top of the scene, switched off.
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (t.name == "MirrorPlane" && !EditorUtility.IsPersistent(t))
+                    m = t;
+        }
         if (m != null)
             mirror = m;
         return b;
@@ -116,11 +141,15 @@ public static class Hd2NightTorches
         if (mf != null && mf.sharedMesh != null)
         {
             Vector3 size = Vector3.Scale(mf.sharedMesh.bounds.size, s);
+            // A plain cube has no flat axis: its up is the normal, as in Hd2MirrorSides.
+            if (Mathf.Max(size.x, size.y, size.z) - Mathf.Min(size.x, size.y, size.z) < 0.01f)
+                return mirror.up;
             if (size.x <= size.y && size.x <= size.z) return mirror.right;
             if (size.z <= size.y) return mirror.forward;
             return mirror.up;
         }
-        return mirror.right;
+        // An empty MirrorPlane: its up is the normal, as in Hd2MirrorSides.
+        return mirror.up;
     }
 
     static Spot Mirror(Spot s, Vector3 o, Vector3 n)
@@ -139,7 +168,17 @@ public static class Hd2NightTorches
             foreach (string s in SkipRoots)
                 if (t.name.Contains(s))
                     return true;
-        return c.GetComponentInParent<Hd2Platform>() != null;
+        return skipPlatforms && c.GetComponentInParent<Hd2Platform>() != null;
+    }
+
+    static bool Rock(Collider c)
+    {
+        if (skipPlatforms)
+            return false;   // Payload Race: placed as before
+        foreach (string s in NaturalRock)
+            if (c.name.StartsWith(s))
+                return true;
+        return false;
     }
 
     static bool Hit(Vector3 from, Vector3 dir, float dist, out RaycastHit hit)
@@ -159,12 +198,17 @@ public static class Hd2NightTorches
 
     static bool WallAt(Spot s)
     {
-        return Hit(s.pos + s.normal * 0.6f, -s.normal, 1.2f, out RaycastHit h) && Mathf.Abs(h.normal.y) < 0.25f;
+        return Hit(s.pos + s.normal * 0.6f, -s.normal, 1.2f, out RaycastHit h) && Mathf.Abs(h.normal.y) < 0.25f && !Rock(h.collider);
     }
 
     static List<Spot> FindSpots(Bounds b, Vector3 mirrorPoint, Vector3 mirrorNormal)
     {
         var spots = new List<Spot>();
+        // Capture the Flag: the walls round each flag are lit first.
+        var flags = new List<Vector3>();
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (t.name.StartsWith("Flag Stand") && !EditorUtility.IsPersistent(t))
+                flags.Add(t.position);
         var dirs = new Vector3[8];
         for (int i = 0; i < 8; i++)
             dirs[i] = Quaternion.Euler(0, i * 45f, 0) * Vector3.forward;
@@ -193,7 +237,7 @@ public static class Hd2NightTorches
                 foreach (Vector3 d in dirs)
                 {
                     Vector3 at = feet + Vector3.up * TorchHeight;
-                    if (!Hit(at, d, 2.6f, out RaycastHit wall) || Mathf.Abs(wall.normal.y) > 0.2f)
+                    if (!Hit(at, d, 2.6f, out RaycastHit wall) || Mathf.Abs(wall.normal.y) > 0.2f || Rock(wall.collider))
                         continue;
                     Vector3 wn = new Vector3(wall.normal.x, 0, wall.normal.z).normalized;
                     // The wall must reach down to this floor and up past the torch.
@@ -216,7 +260,7 @@ public static class Hd2NightTorches
                         pos = wall.point + wn * 0.02f,
                         normal = wn,
                         floorY = floorY,
-                        score = Hash(wall.point) + (floorY < b.min.y + 3f ? 0.25f : 0f)
+                        score = Hash(wall.point) + (floorY < b.min.y + 3f ? 0.25f : 0f) + NearFlag(flags, wall.point + wn * 0.3f)
                     };
                     spots.Add(s);
                 }
@@ -225,6 +269,18 @@ public static class Hd2NightTorches
 
         spots.Sort((a, c) => c.score.CompareTo(a.score));
         return spots;
+    }
+
+    static float NearFlag(List<Vector3> flags, Vector3 p)
+    {
+        // Close to a flag and in plain sight of it (not behind the wall of a spawn hall).
+        foreach (Vector3 f in flags)
+        {
+            Vector3 to = f + Vector3.up * 1f - p;
+            if (new Vector2(to.x, to.z).sqrMagnitude < 15f * 15f && Mathf.Abs(to.y) < 4f && !Hit(p, to.normalized, to.magnitude, out _))
+                return 2f;
+        }
+        return 0f;
     }
 
     static float Hash(Vector3 p)
