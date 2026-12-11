@@ -24,7 +24,7 @@ public static class Hd2Settings
     public const float SmoothTurnSpeed = 120f;
 
     static readonly string[] volumeKeys = { "Hd2VolMaster", "Hd2VolGame", "Hd2VolAnnouncer", "Hd2VolMusic", "Hd2VolVoice" };
-    static readonly float[] volumeDefaults = { 1f, 1f, 1f, 0.25f, 1f };
+    static readonly float[] volumeDefaults = { 1f, 1f, 1f, 0.3f, 1f };
     static readonly string[] volumeLabels = { "Master", "Game", "Announcer", "Music", "Voice Chat" };
     const string SmoothTurnKey = "Hd2SmoothTurn";
     const string SnapAngleKey = "Hd2SnapAngle";

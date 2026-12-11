@@ -1782,7 +1782,7 @@ public class Hd2Body : MonoBehaviour
         else if (gun != null)
             AimHandAtGun(hand, target, gun);
         else
-            hand.rotation = target.rotation * Quaternion.Euler(0f, 180f, 0f);
+            HoldEmpty(hand, target);
 
         float index = indexPull;
         float others = ReadFinger(right ? rightGrip : leftGrip, false, right);
@@ -1897,6 +1897,18 @@ public class Hd2Body : MonoBehaviour
 
     readonly Dictionary<Transform, Vector3> gripFingerLocal = new Dictionary<Transform, Vector3>();
     readonly Dictionary<Transform, Vector3> gripBackLocal = new Dictionary<Transform, Vector3>();
+    readonly Dictionary<Transform, Vector3> gripThumbLocal = new Dictionary<Transform, Vector3>();
+
+    // An empty hand closes round the controller the way it is really held: fingers along its
+    // forward, thumb on top. Taken from the hand's own bones, so either hand of any rig fits.
+    void HoldEmpty(Transform hand, Transform target)
+    {
+        CacheGripAxes(hand);
+        if (gripFingerLocal.TryGetValue(hand, out Vector3 finger) && gripThumbLocal.TryGetValue(hand, out Vector3 thumb))
+            hand.rotation = MapAxes(finger, thumb, target.forward, target.up);
+        else
+            hand.rotation = target.rotation * Quaternion.Euler(0f, 180f, 0f);
+    }
 
     void MatchHandPlane(Transform hand, Transform forearm, Transform marker)
     {
@@ -1953,6 +1965,7 @@ public class Hd2Body : MonoBehaviour
         Vector3 back = Vector3.up;
         if (thumb != null && thumb.localPosition.sqrMagnitude > 0.0001f)
         {
+            gripThumbLocal[hand] = thumb.localPosition.normalized;
             back = Vector3.Cross(finger, thumb.localPosition.normalized);
             if (back.sqrMagnitude < 0.0001f)
                 back = Vector3.up;

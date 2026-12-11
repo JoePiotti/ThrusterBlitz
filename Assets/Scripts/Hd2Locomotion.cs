@@ -164,6 +164,11 @@ public class Hd2Locomotion : MonoBehaviour
     bool snapArmed = true;
     float snapCenterHeld;
     float editorYaw;
+    // A spawn faced before the headset's first pose arrived (a map's first frame): faced
+    // again once it does, or the view ends up turned by however the player faces their room.
+    bool faceWhenTracked;
+    Quaternion faceWhenTrackedRotation;
+    float faceWhenTrackedUntil;
     float editorPitch = -18f;
     bool editorTiltApplied;
     bool editorCursorReady;
@@ -1277,6 +1282,7 @@ public class Hd2Locomotion : MonoBehaviour
 
     void LateUpdate()
     {
+        FaceSpawnOnceTracked();
         float dt = Time.deltaTime;
         PlanarVelocity = Vector3.zero;
         if (dt <= 0f)
@@ -3143,6 +3149,16 @@ public class Hd2Locomotion : MonoBehaviour
         if (head == null)
             return;
 
+        // Until the headset's pose arrives the head sits at its default spot, looking straight
+        // ahead of the rig: turn now and again once the real pose is in.
+        bool untracked = head.localRotation == Quaternion.identity && head.localPosition == Vector3.zero;
+        faceWhenTracked = untracked;
+        if (untracked)
+        {
+            faceWhenTrackedRotation = spawnRotation;
+            faceWhenTrackedUntil = Time.unscaledTime + 5f;
+        }
+
         Vector3 look = head.forward;
         look.y = 0f;
         if (look.sqrMagnitude < 0.0001f)
@@ -3167,6 +3183,21 @@ public class Hd2Locomotion : MonoBehaviour
             offset.y = 0f;
             roomRig.position -= offset;
         }
+    }
+
+    void FaceSpawnOnceTracked()
+    {
+        if (!faceWhenTracked || head == null)
+            return;
+        if (Time.unscaledTime > faceWhenTrackedUntil)
+        {
+            faceWhenTracked = false;
+            return;
+        }
+
+        if (head.localRotation == Quaternion.identity && head.localPosition == Vector3.zero)
+            return;
+        FaceSpawn(faceWhenTrackedRotation);
     }
 
     void YawAroundHead(float degrees)

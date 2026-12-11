@@ -12,7 +12,8 @@ using UnityEngine.XR;
 /// console with a menu screen; they can look around but not move. Point with either
 /// controller (the beam comes out the front, as on the old title) and pull the trigger.
 /// Tabs down the left: Multiplayer, Profile, Options, Controls, Customize, Quit, with the
-/// build version under them.
+/// build version under them. Dressed like the Lobby's voting screen: navy, slate-blue buttons,
+/// gold for the name, the headings and the open tab.
 /// </summary>
 public class Hd2MainMenu : MonoBehaviour
 {
@@ -26,14 +27,17 @@ public class Hd2MainMenu : MonoBehaviour
     const float RowStep = 62f;
     const float RowHeight = 56f;
 
-    static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.09f, 0.97f);
-    static readonly Color OffColor = new Color(0.14f, 0.17f, 0.23f, 1f);
-    static readonly Color OnColor = new Color(0.25f, 0.52f, 0.95f, 1f);
-    static readonly Color TabColor = new Color(0.1f, 0.12f, 0.17f, 1f);
-    static readonly Color HintColor = new Color(0.65f, 0.78f, 0.9f, 1f);
-    static readonly Color HeaderColor = new Color(0.55f, 0.7f, 0.95f, 1f);
-    static readonly Color KeyColor = new Color(0.16f, 0.2f, 0.27f, 1f);
-    static readonly Color KeyOffColor = new Color(0.1f, 0.11f, 0.14f, 1f);
+    static readonly Color PanelColor = new Color(0.035f, 0.05f, 0.085f, 1f);
+    static readonly Color OffColor = new Color(0.12f, 0.17f, 0.26f, 1f);
+    static readonly Color OnColor = new Color(0.16f, 0.46f, 0.72f, 1f);
+    static readonly Color TabColor = new Color(0.055f, 0.075f, 0.12f, 1f);
+    static readonly Color HintColor = new Color(0.7f, 0.76f, 0.86f, 1f);
+    static readonly Color HeaderColor = new Color(0.9f, 0.74f, 0.47f, 1f);
+    static readonly Color KeyColor = new Color(0.12f, 0.17f, 0.26f, 1f);
+    static readonly Color KeyOffColor = new Color(0.07f, 0.085f, 0.12f, 1f);
+    static readonly Color Gold = new Color(1f, 0.8f, 0.42f, 1f);
+    static readonly Color GoldButton = new Color(0.86f, 0.62f, 0.2f, 1f);
+    static readonly Color OnGold = new Color(0.08f, 0.06f, 0.02f, 1f);
     static readonly Color JoinColor = new Color(0.15f, 0.55f, 0.32f, 1f);
     static readonly Color DangerColor = new Color(0.62f, 0.15f, 0.13f, 1f);
 
@@ -605,9 +609,13 @@ public class Hd2MainMenu : MonoBehaviour
 
         var side = MakeImage(panel, TabColor);
         Place(side.rectTransform, 0f, 0f, TabWidth, PixelsHigh);
-        var brand = MakeText(panel, "THRUSTER BLITZ", 30, TextAnchor.MiddleLeft, Color.white);
-        brand.fontStyle = FontStyles.Bold | FontStyles.Italic;
-        Place(brand.rectTransform, 24f, -22f, TabWidth - 30f, 50f);
+        var divider = MakeImage(panel, Gold);
+        Place(divider.rectTransform, TabWidth, 0f, 3f, PixelsHigh);
+        var brand = MakeText(panel, "Thruster Blitz", 30, TextAnchor.MiddleCenter, Gold);
+        brand.fontStyle = FontStyles.Bold | FontStyles.SmallCaps;
+        Place(brand.rectTransform, 8f, -20f, TabWidth - 16f, 50f);
+        var rule = MakeImage(panel, new Color(Gold.r, Gold.g, Gold.b, 0.55f));
+        Place(rule.rectTransform, 40f, -74f, TabWidth - 80f, 2f);
 
         string[] tabs = { "Multiplayer", "Profile", "Options", "Controls", "Customize", "Quit" };
         for (int i = 0; i < tabs.Length; i++)
@@ -651,13 +659,16 @@ public class Hd2MainMenu : MonoBehaviour
         for (int i = 0; i < pages.Count; i++)
         {
             pages[i].SetActive(i == index);
-            tabImages[i].color = i == index ? OnColor : OffColor;
+            tabImages[i].color = i == index ? GoldButton : OffColor;
+            var label = tabImages[i].GetComponentInChildren<TMP_Text>();
+            label.color = i == index ? OnGold : Color.white;
+            label.fontStyle = i == index ? FontStyles.Bold : FontStyles.Normal;
         }
     }
 
     static TMP_Text Heading(RectTransform page, string text, float y)
     {
-        var heading = MakeText(page, text, 34, TextAnchor.MiddleLeft, Color.white);
+        var heading = MakeText(page, text, 34, TextAnchor.MiddleLeft, Gold);
         heading.fontStyle = FontStyles.Bold;
         Place(heading.rectTransform, 0f, y, PageWidth, 48f);
         return heading;
@@ -683,7 +694,7 @@ public class Hd2MainMenu : MonoBehaviour
         for (int i = 0; i < ShownServers; i++)
         {
             var row = new ServerRow();
-            var back = MakeImage(page, i % 2 == 0 ? new Color(0.09f, 0.11f, 0.15f, 1f) : new Color(0.07f, 0.085f, 0.12f, 1f));
+            var back = MakeImage(page, i % 2 == 0 ? new Color(0.075f, 0.1f, 0.16f, 1f) : new Color(0.06f, 0.08f, 0.13f, 1f));
             Place(back.rectTransform, 0f, -88f - i * RowStep, PageWidth, RowHeight);
             row.root = back.gameObject;
             row.name = Cell(back.rectTransform, "", columns[0]);
@@ -706,9 +717,11 @@ public class Hd2MainMenu : MonoBehaviour
         Heading(page, "Practice", -422f);
         var about = MakeText(page, "On this headset, with bots filling both teams", 22, TextAnchor.MiddleLeft, HintColor);
         Place(about.rectTransform, 170f, -422f, 700f, 48f);
-        var lobby = MakeImage(page, OnColor);
+        var lobby = MakeImage(page, GoldButton);
         Place(lobby.rectTransform, PageWidth - 260f, -418f, 260f, 54f);
-        Stretch(MakeText(lobby.rectTransform, "Enter the Lobby", 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
+        var enter = MakeText(lobby.rectTransform, "Enter the Lobby", 24, TextAnchor.MiddleCenter, OnGold);
+        enter.fontStyle = FontStyles.Bold;
+        Stretch(enter.rectTransform, 4f);
         clicks.Add(new Click { rect = lobby.rectTransform, action = () => StartLocal(Hd2GameMode.Selected, Hd2Lobby.SceneName) });
 
         const float gap = 24f;
@@ -1444,14 +1457,14 @@ public class Hd2MainMenu : MonoBehaviour
         float cardWidth = (PageWidth - 40f) / 3f;
         for (int i = 0; i < cards.Length; i++)
         {
-            var card = MakeImage(page, new Color(0.09f, 0.11f, 0.16f, 1f));
+            var card = MakeImage(page, new Color(0.07f, 0.095f, 0.15f, 1f));
             Place(card.rectTransform, i * (cardWidth + 20f), -80f, cardWidth, 560f);
             var title = MakeText(card.rectTransform, cards[i], 30, TextAnchor.UpperCenter, Color.white);
             title.fontStyle = FontStyles.Bold;
             Place(title.rectTransform, 0f, -24f, cardWidth, 44f);
-            var art = MakeImage(card.rectTransform, new Color(0.13f, 0.16f, 0.23f, 1f));
+            var art = MakeImage(card.rectTransform, OffColor);
             Place(art.rectTransform, 30f, -90f, cardWidth - 60f, 330f);
-            var soon = MakeText(card.rectTransform, "Coming soon", 28, TextAnchor.MiddleCenter, HintColor);
+            var soon = MakeText(card.rectTransform, "Coming soon", 28, TextAnchor.MiddleCenter, new Color(Gold.r, Gold.g, Gold.b, 0.7f));
             Place(soon.rectTransform, 0f, -460f, cardWidth, 50f);
         }
     }

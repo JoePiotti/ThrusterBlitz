@@ -20,7 +20,7 @@ using UnityEngine.SceneManagement;
 public class Hd2Lobby : MonoBehaviour
 {
     public const string SceneName = "Lobby";
-    public const float VoteSeconds = 30f;
+    public const float VoteSeconds = 15f;
     const float RiseSeconds = 2.2f;
 
     public enum Phase : byte
@@ -147,6 +147,17 @@ public class Hd2Lobby : MonoBehaviour
             startButton.transform.localPosition = buttonUp + Vector3.down * buttonDepth;
             // Off while hidden: it can't be pressed through the floor, and shows no beam.
             startButton.gameObject.SetActive(false);
+        }
+
+        // An invisible lid on the shaft at floor height: with the hatch open, players walk over the
+        // gap around the button instead of dropping down beside it. The hatch slides as far as the
+        // hole is wide.
+        if (startButton != null && hatch.Length > 0)
+        {
+            var lid = new GameObject("Shaft Lid");
+            lid.transform.SetParent(startButton.transform.parent, false);
+            lid.transform.localPosition = new Vector3(buttonUp.x, -0.05f, buttonUp.z);
+            lid.AddComponent<BoxCollider>().size = new Vector3(hatchSlide * 2f, 0.1f, hatchSlide * 2f);
         }
 
         hatchShut = new Vector3[hatch.Length];

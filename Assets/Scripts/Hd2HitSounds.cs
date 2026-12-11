@@ -10,7 +10,7 @@ using UnityEngine;
 public class Hd2HitSounds : MonoBehaviour
 {
     // The clip is a quiet recording: this brings it up to the guns.
-    const float ThunkVolume = 3.2f;
+    const float ThunkVolume = 2.56f;
     // It rings for over a second. Rapid fire reuses these in turn, so a long burst can't
     // pile up and crowd out other sounds.
     const int Voices = 4;

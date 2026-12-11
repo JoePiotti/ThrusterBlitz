@@ -21,7 +21,7 @@ public static class Hd2Passthrough
     // Cabin parts that make up the room itself. Everything else (console, screen, lights) stays.
     static readonly string[] Shell =
     {
-        "Floor", "Ceiling", "BackWall", "FrontWall", "WallLow", "WallHigh", "WallBack", "WallFront"
+        "Floor", "Ceiling", "BackWall", "FrontWall", "WallLow", "WallHigh", "WallBack", "WallFront", "Dressing"
     };
 
     /// <summary>
