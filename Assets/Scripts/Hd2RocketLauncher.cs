@@ -226,6 +226,8 @@ public class Hd2RocketLauncher : MonoBehaviour, IHd2NetGun
 
     public void BotTap()
     {
+        if (!enabled)
+            return;
         botPull = true;
     }
 

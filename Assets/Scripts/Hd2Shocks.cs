@@ -152,6 +152,9 @@ public class Hd2Shocks : MonoBehaviour, IHd2NetGun
 
     void OnDisable()
     {
+        // Put away mid-charge: it doesn't come back charged.
+        triggerPressedAt = -1f;
+        chargeWaiting = false;
         StopChargeRumble();
         StopCharge();
         Dispose(ref triggerAction);
@@ -305,6 +308,8 @@ public class Hd2Shocks : MonoBehaviour, IHd2NetGun
 
     public void BotTap()
     {
+        if (!enabled)
+            return;
         waitForTriggerRelease = false;
         TryFire(false);
     }
@@ -317,7 +322,7 @@ public class Hd2Shocks : MonoBehaviour, IHd2NetGun
 
     public void BotStartCharge()
     {
-        if (triggerPressedAt >= 0f || reloading || rounds <= 0)
+        if (!enabled || triggerPressedAt >= 0f || reloading || rounds <= 0)
             return;
         waitForTriggerRelease = false;
         triggerPressedAt = Time.time;

@@ -15,6 +15,8 @@ using UnityEngine.SceneManagement;
 ///   (ClaimPoints) for every team point it produces until the other team takes it.
 /// - King of the Hill: 10 points (HillPoints) to each fighter inside for every point the team
 ///   scores there.
+/// - Capture the Flag: 200 points (CapturePoints) for bringing the enemy flag home, 50
+///   (FlagReturnPoints) for touching your own dropped flag back to its stand.
 /// - Domination: 20 points (ClaimPoints) for every button turned to your team's color, even
 ///   if the other team turns it back. When the team wins the round, whoever turned each of
 ///   its buttons gets 200 more (DominationHoldPoints).
@@ -56,6 +58,8 @@ public static class Hd2MatchStats
     public const float DamagePoints = 1f;
     public const int ClaimPoints = 20;
     public const int HillPoints = 10;
+    public const int CapturePoints = 200;
+    public const int FlagReturnPoints = 50;
     public const int DominationHoldPoints = 200;
     public const int PayloadPoints = 10;
     public const float PayloadStep = 0.1f;

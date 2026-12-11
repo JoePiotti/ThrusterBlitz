@@ -4,13 +4,16 @@ using UnityEngine;
 /// <summary>
 /// Greybox target. Each hit flashes the board, bumps a world-space count,
 /// and leaves a dark mark parented to this object at the hit point.
-/// Marks stay until the target is destroyed.
+/// The oldest mark goes once there are MaxMarks.
 /// </summary>
 public class Hd2ShootTarget : MonoBehaviour
 {
     public Renderer board;
     public float markSize = 0.055f;
     public float markLift = 0.012f;
+
+    const int MaxMarks = 40;
+    readonly System.Collections.Generic.Queue<GameObject> marks = new System.Collections.Generic.Queue<GameObject>();
 
     int hits;
     Hd2Text score;
@@ -73,6 +76,10 @@ public class Hd2ShootTarget : MonoBehaviour
         var renderer = mark.GetComponent<MeshRenderer>();
         if (renderer != null)
             renderer.sharedMaterial = MarkMaterial();
+
+        marks.Enqueue(mark);
+        if (marks.Count > MaxMarks)
+            Destroy(marks.Dequeue());
     }
 
     static Material MarkMaterial()

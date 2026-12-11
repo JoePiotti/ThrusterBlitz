@@ -316,6 +316,8 @@ public class Hd2Shotgun : MonoBehaviour, IHd2NetGun
 
     public void BotTap()
     {
+        if (!enabled)
+            return;
         waitForTriggerRelease = false;
         TryFire();
     }

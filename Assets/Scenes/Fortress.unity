@@ -8524,6 +8524,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 127481708}
+  - component: {fileID: 127481709}
   m_Layer: 0
   m_Name: Flag
   m_TagString: Untagged
@@ -8548,6 +8549,19 @@ Transform:
   - {fileID: 1143444023}
   m_Father: {fileID: 1355349300}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &127481709
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 127481707}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f1048d63e8c108a45a549401a027cf64, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Hd2Flag
+  team: 2
 --- !u!1 &131857978
 GameObject:
   m_ObjectHideFlags: 0
@@ -75967,6 +75981,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1088362373}
+  - component: {fileID: 1088362374}
   m_Layer: 0
   m_Name: Flag
   m_TagString: Untagged
@@ -75991,6 +76006,19 @@ Transform:
   - {fileID: 1383940109}
   m_Father: {fileID: 1754156874}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1088362374
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1088362372}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f1048d63e8c108a45a549401a027cf64, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Hd2Flag
+  team: 1
 --- !u!1 &1091570732
 GameObject:
   m_ObjectHideFlags: 0

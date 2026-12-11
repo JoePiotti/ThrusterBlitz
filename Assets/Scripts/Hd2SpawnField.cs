@@ -93,6 +93,14 @@ public class Hd2SpawnField : MonoBehaviour
         float nearest = float.MaxValue;
         Vector3 room = Vector3.zero;
         bool found = false;
+        // In the Lobby the players start in the hall, and the shield closes a practice base.
+        if (Hd2LobbyBase.TryCenter(team, out Vector3 practice))
+        {
+            room = practice;
+            found = true;
+            spawns = System.Array.Empty<Hd2SpawnPoint>();
+        }
+
         for (int i = 0; i < spawns.Length; i++)
         {
             Hd2SpawnPoint spawn = spawns[i];
@@ -163,7 +171,8 @@ public class Hd2SpawnField : MonoBehaviour
             || FindFirstObjectByType<Hd2ControlPoint>() != null
             || FindFirstObjectByType<Hd2PayloadMatch>() != null
             || FindFirstObjectByType<Hd2Shootout>() != null
-            || Hd2PayloadRace.Present)
+            || Hd2PayloadRace.Present
+            || Hd2Lobby.Present)
             return;
 
         SetLocked(true);

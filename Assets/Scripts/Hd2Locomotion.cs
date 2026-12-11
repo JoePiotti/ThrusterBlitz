@@ -338,6 +338,8 @@ public class Hd2Locomotion : MonoBehaviour
     readonly List<SkinnedMeshRenderer> skinScratch = new List<SkinnedMeshRenderer>();
     readonly List<Vector3> bakeScratch = new List<Vector3>();
     AudioSource grindLoopSource;
+    /// <summary>Footsteps, walking and sprinting, for players and bots.</summary>
+    public const float WalkVolume = 0.256f;
     AudioSource walkLoopSource;
     AudioSource landSource;
     AudioSource blitzSource;
@@ -1013,7 +1015,7 @@ public class Hd2Locomotion : MonoBehaviour
         walkLoopSource.clip = clip;
         walkLoopSource.loop = true;
         walkLoopSource.playOnAwake = false;
-        walkLoopSource.volume = 0.32f;
+        walkLoopSource.volume = WalkVolume;
         walkLoopSource.spatialBlend = 1f;
         walkLoopSource.dopplerLevel = 0f;
         walkLoopSource.minDistance = 2f;
@@ -1089,7 +1091,7 @@ public class Hd2Locomotion : MonoBehaviour
         }
 
         walkLoopSource.pitch = IsSprinting ? 1.55f : 1f;
-        walkLoopSource.volume = 0.32f;
+        walkLoopSource.volume = WalkVolume;
         if (!walkLoopSource.isPlaying)
             walkLoopSource.Play();
     }

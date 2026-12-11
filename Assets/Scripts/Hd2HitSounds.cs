@@ -9,14 +9,19 @@ using UnityEngine;
 /// </summary>
 public class Hd2HitSounds : MonoBehaviour
 {
-    const float ThunkVolume = 1.8f;
+    // The clip is a quiet recording: this brings it up to the guns.
+    const float ThunkVolume = 3.2f;
+    // It rings for over a second. Rapid fire reuses these in turn, so a long burst can't
+    // pile up and crowd out other sounds.
+    const int Voices = 4;
 
     static Hd2HitSounds instance;
     static AudioClip thunk;
     static int thunkFrame = -1;
     static int whackFrame = -1;
 
-    AudioSource source;
+    readonly AudioSource[] sources = new AudioSource[Voices];
+    int voice;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -48,10 +53,14 @@ public class Hd2HitSounds : MonoBehaviour
         speaker.hideFlags = HideFlags.HideAndDontSave;
         DontDestroyOnLoad(speaker);
         instance = speaker.AddComponent<Hd2HitSounds>();
-        instance.source = speaker.AddComponent<AudioSource>();
-        instance.source.playOnAwake = false;
-        instance.source.spatialBlend = 0f;
-        instance.source.dopplerLevel = 0f;
+        for (int i = 0; i < Voices; i++)
+        {
+            AudioSource source = speaker.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 0f;
+            source.dopplerLevel = 0f;
+            instance.sources[i] = source;
+        }
     }
 
     void LateUpdate()
@@ -64,7 +73,11 @@ public class Hd2HitSounds : MonoBehaviour
             return;
         if (thunk == null)
             thunk = Resources.Load<AudioClip>("Audio/HitThunk");
-        if (thunk != null)
-            source.PlayOneShot(thunk, ThunkVolume);
+        if (thunk == null)
+            return;
+        AudioSource next = sources[voice];
+        voice = (voice + 1) % Voices;
+        next.Stop();
+        next.PlayOneShot(thunk, ThunkVolume);
     }
 }

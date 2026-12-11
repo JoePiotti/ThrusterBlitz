@@ -218,12 +218,18 @@ public partial class Hd2EnemyBot
 
     Vector3 TowardHill(Hd2Hill hill, Vector3 spot, bool strict)
     {
+        return TowardSpot(spot, hill.Center, Mathf.Max(hill.size.x, hill.size.z) * 0.5f + 3.5f, strict);
+    }
+
+    // Standoff is how far from center to wait when the spot is up where nothing walks.
+    Vector3 TowardSpot(Vector3 spot, Vector3 center, float standoff, bool strict)
+    {
         Vector3 goal = spot;
         if (!hillWalkable && spot.y > transform.position.y + 1.2f)
         {
             // Nothing walks up there: stand off a few meters outside, where a blitz can arc up.
             // No luck from here for a while: try further round.
-            Vector3 outward = Flat(transform.position - hill.Center);
+            Vector3 outward = Flat(transform.position - center);
             if (outward.sqrMagnitude < 0.0001f)
                 outward = Vector3.forward;
             if (hillApproachTurn == 0f || Time.time >= hillApproachAt)
@@ -232,8 +238,7 @@ public partial class Hd2EnemyBot
                 hillApproachTurn = Random.Range(-60f, 60f);
             }
 
-            float reach = Mathf.Max(hill.size.x, hill.size.z) * 0.5f + 3.5f;
-            goal = hill.Center + Quaternion.AngleAxis(hillApproachTurn, Vector3.up) * outward * reach;
+            goal = center + Quaternion.AngleAxis(hillApproachTurn, Vector3.up) * outward * standoff;
             goal.y = transform.position.y;
             if (Horizontal(goal) < 1f)
                 return Vector3.zero;
@@ -255,6 +260,7 @@ public partial class Hd2EnemyBot
         return ClearOfWater(Flat(goal - transform.position));
     }
 
+    // With no hill (a flag) only the spot itself will do.
     void TryHillBlitz(Hd2Hill hill, Vector3 spot, bool travel)
     {
         if (Time.time < hillBlitzAt || traveling || grinding || blitzPending || body == null || !body.isGrounded)
@@ -267,7 +273,7 @@ public partial class Hd2EnemyBot
         bool up = !hillWalkable && spot.y > transform.position.y + 1.2f;
         if (gap < BlitzRange - 0.3f && (up || gap > 7f))
         {
-            if (TryBlitz(spot, null, 1f) || !up)
+            if (TryBlitz(spot, null, 1f) || !up || hill == null)
                 return;
             // That spot has no clear arc; any other on the same floor will do.
             for (int attempt = 0; attempt < 4; attempt++)

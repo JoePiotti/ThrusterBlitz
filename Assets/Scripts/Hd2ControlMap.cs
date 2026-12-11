@@ -118,6 +118,9 @@ public class Hd2ControlMap : MonoBehaviour
     /// </summary>
     public static bool WantsPickup(Transform hand, bool gripDown)
     {
+        // A hand with a flag in it has no room for a weapon.
+        if (Hd2Flag.InHand(hand))
+            return false;
         var map = hand != null ? hand.GetComponentInParent<Hd2ControlMap>() : null;
         if (map == null)
             return gripDown;

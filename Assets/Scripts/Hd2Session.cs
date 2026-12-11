@@ -8,47 +8,70 @@ using UnityEngine.InputSystem.XR;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Online rooms. Each room is one Fusion server playing one game mode on one map (Rooms).
-/// A server process runs one room, picked with -hd2Room name on its command line (or
+/// Online rooms. Each room is one Fusion server that its players stay on: it starts in the
+/// Lobby, where they vote for a match (Hd2Lobby), plays it, and takes everyone back to the
+/// Lobby. A server process runs one room, named with -hd2Room on its command line (or
 /// HD2 > Server Room in the Editor); run one server per room, each on its own port
-/// (-hd2Port). The server loads the room's map and stays there, reloading it for a fresh
-/// match each time one ends; clients join a room by name from the title. A body is
-/// spawned only after the client has loaded the map.
+/// (-hd2Port). The title lists every room that is running (Hd2ServerList) and clients join one
+/// by name. A body is spawned only after the client has loaded the map, and a player keeps
+/// their team for as long as they stay.
+///
+/// Before each map change the server tells everyone which game mode comes next (StageKey), and
+/// a client holds its own loading until it knows (Hd2RoomScenes), so both sides set the map up
+/// for the same mode.
 /// </summary>
 public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 {
-    /// <summary>An online room: its session name, title-screen name, game mode and map.</summary>
+    /// <summary>An online room: its session name and the name players see.</summary>
     public sealed class Room
     {
         public string Name;
         public string Label;
-        public Hd2GameMode.Mode Mode;
-        public string Scene;
     }
 
-    /// <summary>Every online room. The game modes here are the ones the server runs for everyone.</summary>
+    /// <summary>The usual rooms. A server may be given any other name; the title shows that name.</summary>
     public static readonly Room[] Rooms =
     {
-        new Room { Name = "hd2-elimination", Label = "Elimination (online)", Mode = Hd2GameMode.Mode.Elimination, Scene = "Shootout" },
-        new Room { Name = "hd2-deathmatch", Label = "Team Deathmatch (online)", Mode = Hd2GameMode.Mode.TeamDeathmatch, Scene = "Shootout" }
+        new Room { Name = "hd2-1", Label = "Thruster Blitz 1" },
+        new Room { Name = "hd2-2", Label = "Thruster Blitz 2" },
+        new Room { Name = "hd2-3", Label = "Thruster Blitz 3" }
     };
+
+    /// <summary>The most players in a room.</summary>
+    public const int MaxPlayers = 10;
+
+    // What a server tells the title's list about itself.
+    public const string LabelProperty = "label";
+    public const string StageProperty = "stage";
+    public const string PlayersProperty = "players";
 
     public const string JoinFailMessage = "Could not join the room";
     public const string JoiningMessage = "Joining the room";
     const string PlayerResource = "Hd2NetPlayer";
     const string MatchResource = "Hd2NetMatch";
+    const string LobbyResource = "Hd2NetLobby";
     const string PlayAsServerKey = "Hd2PlayAsServer";
     /// <summary>Editor: the room HD2 > Play As Server opens (SessionState).</summary>
     public const string ServerRoomKey = "Hd2ServerRoom";
     const float JoinTimeout = 30f;
     const int ReadyResends = 8;
-    const int MaxShownPlayers = 10;
+    const int MaxShownPlayers = MaxPlayers;
 
     Room room;
     string[] countLabels;
     string lostLabel;
 
     static readonly ReliableKey ReadyKey = ReliableKey.FromInts(0x48443201, 0, 0, 0);
+    static readonly ReliableKey StageKey = ReliableKey.FromInts(0x48443202, 0, 0, 0);
+
+    // What the room is doing: the map, its game mode, and a number that goes up with every
+    // change. A client's Ready carries the number, so one meant for the last map is ignored.
+    byte stage;
+    int stageScene = -1;
+    Hd2GameMode.Mode stageMode;
+    string stageLabel = "Lobby";
+    bool listDirty;
+    float nextList;
 
     static Hd2Session active;
     static bool hostPending;
@@ -68,7 +91,6 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     bool anchored;
     bool keptOpen;
     int anchorTries;
-    int spawnCount;
     int readySends;
     float giveUpAt;
     float nextReadyAt;
@@ -78,6 +100,10 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     readonly List<PlayerRef> ready = new List<PlayerRef>(8);
     readonly List<PlayerRef> spawnedPlayers = new List<PlayerRef>(8);
     readonly List<SpawnedBody> bodies = new List<SpawnedBody>(8);
+
+    // Server: which team each player is on, for as long as they stay, and their place in it here.
+    readonly Dictionary<int, Hd2Team> sides = new Dictionary<int, Hd2Team>();
+    readonly Dictionary<int, int> seats = new Dictionary<int, int>();
 
     struct SpawnedBody
     {
@@ -138,7 +164,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     /// <summary>The room this game is in or joining, or null offline.</summary>
     public static Room Current => active != null ? active.room : null;
 
-    /// <summary>The room a server process runs: -hd2Room name, or the Editor's choice, else the first.</summary>
+    /// <summary>The room a server process runs: -hd2Room name, or the Editor's choice, else the first of the usual ones.</summary>
     static Room ServerRoom()
     {
         string wanted = ArgAfter("-hd2Room");
@@ -146,15 +172,15 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         if (string.IsNullOrEmpty(wanted))
             wanted = UnityEditor.SessionState.GetString(ServerRoomKey, "");
 #endif
+        if (string.IsNullOrEmpty(wanted))
+            return Rooms[0];
         for (int i = 0; i < Rooms.Length; i++)
         {
             if (Rooms[i].Name == wanted)
                 return Rooms[i];
         }
 
-        if (!string.IsNullOrEmpty(wanted))
-            Debug.LogWarning("Hd2 has no room " + wanted + "; running " + Rooms[0].Name);
-        return Rooms[0];
+        return new Room { Name = wanted, Label = wanted };
     }
 
     static string ArgAfter(string flag)
@@ -216,12 +242,11 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             if (serverAttempts > 2)
             {
                 hostPending = false;
-                Debug.LogError("Hd2 server stopped before Shootout loaded.");
+                Debug.LogError("Hd2 server stopped before the Lobby loaded.");
                 return;
             }
         }
 
-        Hd2GameMode.Selected = room.Mode;
         var host = new GameObject("Hd2Session");
         DontDestroyOnLoad(host);
         var session = host.AddComponent<Hd2Session>();
@@ -229,8 +254,8 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         session.room = room;
         session.countLabels = new string[MaxShownPlayers + 1];
         for (int i = 0; i <= MaxShownPlayers; i++)
-            session.countLabels[i] = room.Name + "\n" + i + (i == 1 ? " player" : " players");
-        session.lostLabel = room.Name + "\nconnection lost";
+            session.countLabels[i] = room.Label + "\n" + i + (i == 1 ? " player" : " players");
+        session.lostLabel = room.Label + "\nconnection lost";
         session.StartSession();
     }
 
@@ -281,7 +306,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 
         runner = gameObject.AddComponent<NetworkRunner>();
         runner.ProvideInput = false;
-        var sceneManager = gameObject.AddComponent<NetworkSceneManagerDefault>();
+        var sceneManager = gameObject.AddComponent<Hd2RoomScenes>();
         runner.AddCallbacks(this);
         DontDestroyOnLoad(gameObject);
 
@@ -297,16 +322,20 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             // Several rooms on one machine each need their own port.
             if (ushort.TryParse(ArgAfter("-hd2Port"), out ushort port))
                 args.Address = NetAddress.Any(port);
-            int index = SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/" + room.Scene + ".unity");
+            int index = BuildIndex(Hd2Lobby.SceneName);
             if (index < 0)
             {
-                Debug.LogError("Hd2 " + room.Scene + " is not in the build.");
+                Debug.LogError("Hd2 " + Hd2Lobby.SceneName + " is not in the build.");
                 hostPending = false;
                 return;
             }
 
+            stage = 1;
+            stageScene = index;
             var scene = new NetworkSceneInfo();
             scene.AddSceneRef(SceneRef.FromIndex(index), LoadSceneMode.Single);
+            args.PlayerCount = MaxPlayers;
+            args.SessionProperties = ListProperties();
             args.Scene = scene;
         }
 
@@ -331,6 +360,32 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         }
     }
 
+    static int BuildIndex(string scene)
+    {
+        return SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/" + scene + ".unity");
+    }
+
+    Dictionary<string, SessionProperty> ListProperties()
+    {
+        return new Dictionary<string, SessionProperty>
+        {
+            { LabelProperty, room.Label },
+            { StageProperty, stageLabel },
+            { PlayersProperty, members.Count }
+        };
+    }
+
+    // Server: the title's list shows what the room is doing and who is in it. At most once a
+    // second, so a burst of joins is one update.
+    void KeepListed()
+    {
+        if (!listDirty || Time.unscaledTime < nextList || runner.SessionInfo == null || !runner.SessionInfo.IsValid)
+            return;
+        listDirty = false;
+        nextList = Time.unscaledTime + 1f;
+        runner.SessionInfo.UpdateCustomProperties(ListProperties());
+    }
+
     void Update()
     {
         if (returnToTitle)
@@ -339,8 +394,12 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
 
-        if (mode == GameMode.Server && sceneReady && runner != null && runner.IsRunning)
-            SpawnBotBodies();
+        if (mode == GameMode.Server && runner != null && runner.IsRunning)
+        {
+            KeepListed();
+            if (sceneReady)
+                SpawnBotBodies();
+        }
 
         if (mode != GameMode.Client || runner == null || !runner.IsRunning)
             return;
@@ -356,7 +415,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         {
             nextReadyAt = Time.unscaledTime + 1f;
             readySends++;
-            runner.SendReliableDataToServer(ReadyKey, ReadOnlySpan<byte>.Empty);
+            runner.SendReliableDataToServer(ReadyKey, new[] { stage });
         }
     }
 
@@ -418,6 +477,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         if (Listed(members, player))
             return;
         members.Add(player);
+        listDirty = true;
         ApplyLabel();
     }
 
@@ -429,6 +489,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             if (members[i].PlayerId != id)
                 continue;
             members.RemoveAt(i);
+            listDirty = true;
             ApplyLabel();
             return;
         }
@@ -466,11 +527,11 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         spawnedPlayers.Add(player);
         Forget(waiting, player);
 
-        int nth = spawnCount;
-        spawnCount++;
-        Vector3 position = new Vector3(nth * 1.5f, 2.5f, 0f);
+        Hd2Team side = SideOf(player.PlayerId);
+        int seat = SeatOf(player.PlayerId, side);
+        Vector3 position = new Vector3(seat * 1.5f, 2.5f, side == Hd2Team.Red ? 1.5f : 0f);
         Quaternion rotation = Quaternion.identity;
-        if (TryTeamSpawn(nth, out Vector3 spawnPosition, out Quaternion spawnRotation))
+        if (TryTeamSpawn(side, seat, out Vector3 spawnPosition, out Quaternion spawnRotation))
         {
             position = spawnPosition;
             rotation = spawnRotation;
@@ -491,40 +552,65 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         Debug.Log("Hd2 player joined " + player.PlayerId + " at " + position.x);
     }
 
-    static bool TryTeamSpawn(int nth, out Vector3 position, out Quaternion rotation)
+    // The team a player has had since they joined; a new player joins the smaller team.
+    Hd2Team SideOf(int playerId)
+    {
+        if (sides.TryGetValue(playerId, out Hd2Team side))
+            return side;
+        int red = 0;
+        int blue = 0;
+        foreach (Hd2Team taken in sides.Values)
+        {
+            if (taken == Hd2Team.Red)
+                red++;
+            else
+                blue++;
+        }
+
+        side = red < blue ? Hd2Team.Red : Hd2Team.Blue;
+        sides[playerId] = side;
+        return side;
+    }
+
+    // The lowest place on this map that no teammate has.
+    int SeatOf(int playerId, Hd2Team side)
+    {
+        if (seats.TryGetValue(playerId, out int mine))
+            return mine;
+        for (int seat = 0; ; seat++)
+        {
+            bool taken = false;
+            foreach (KeyValuePair<int, int> other in seats)
+            {
+                if (other.Value == seat && sides.TryGetValue(other.Key, out Hd2Team theirs) && theirs == side)
+                    taken = true;
+            }
+
+            if (taken)
+                continue;
+            seats[playerId] = seat;
+            return seat;
+        }
+    }
+
+    static bool TryTeamSpawn(Hd2Team side, int seat, out Vector3 position, out Quaternion rotation)
     {
         position = Vector3.zero;
         rotation = Quaternion.identity;
-        Hd2Team side = (nth % 2) == 0 ? Hd2Team.Blue : Hd2Team.Red;
-        int slot = nth / 2;
-        var points = UnityEngine.Object.FindObjectsByType<Hd2SpawnPoint>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-        int matches = 0;
-        for (int i = 0; i < points.Length; i++)
+        var points = new List<Hd2SpawnPoint>();
+        foreach (Hd2SpawnPoint point in FindObjectsByType<Hd2SpawnPoint>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
         {
-            if (points[i] != null && points[i].team == side)
-                matches++;
+            if (point != null && point.team == side)
+                points.Add(point);
         }
 
-        if (matches == 0)
+        if (points.Count == 0)
             return false;
-
-        int want = slot % matches;
-        int seen = 0;
-        for (int i = 0; i < points.Length; i++)
-        {
-            if (points[i] == null || points[i].team != side)
-                continue;
-            if (seen == want)
-            {
-                position = points[i].transform.position;
-                rotation = points[i].transform.rotation;
-                return true;
-            }
-
-            seen++;
-        }
-
-        return false;
+        points.Sort((a, b) => a.index != b.index ? a.index.CompareTo(b.index) : string.CompareOrdinal(a.name, b.name));
+        Transform spot = points[seat % points.Count].transform;
+        position = spot.position;
+        rotation = spot.rotation;
+        return true;
     }
 
     void DespawnBody(PlayerRef player)
@@ -606,15 +692,17 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         }
     }
 
-    // The match state everyone follows (Hd2NetMatch), one per room.
-    void SpawnMatch()
+    // What everyone follows here: the votes in the Lobby (Hd2NetLobby), the match elsewhere (Hd2NetMatch).
+    void SpawnState()
     {
-        if (runner == null || Hd2NetMatch.Current != null)
+        bool lobby = Hd2Lobby.Present;
+        if (runner == null || (lobby ? Hd2NetLobby.Current != null : Hd2NetMatch.Current != null))
             return;
-        var prefab = Resources.Load<NetworkObject>(MatchResource);
+        string resource = lobby ? LobbyResource : MatchResource;
+        var prefab = Resources.Load<NetworkObject>(resource);
         if (prefab == null)
         {
-            Debug.LogError("Hd2 is missing Resources/Hd2NetMatch.");
+            Debug.LogError("Hd2 is missing Resources/" + resource + ".");
             return;
         }
 
@@ -710,6 +798,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         Remember(player);
         if (runner == null || !runner.IsServer)
             return;
+        TellStage(player);
         if (Listed(ready, player) || Listed(spawnedPlayers, player))
             SeatAndSpawn(player);
         else if (!Listed(waiting, player))
@@ -719,7 +808,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     bool RoomSceneLoaded()
     {
         Scene scene = SceneManager.GetActiveScene();
-        return scene.IsValid() && scene.name == room.Scene;
+        return scene.IsValid() && scene.buildIndex == stageScene;
     }
 
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
@@ -732,6 +821,10 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         if (runner != null && runner.IsServer)
         {
             DespawnBody(player);
+            sides.Remove(player.PlayerId);
+            seats.Remove(player.PlayerId);
+            if (Hd2Lobby.Live != null)
+                Hd2Lobby.Live.DropVoter(player.PlayerId, members.Count);
             if (!keptOpen)
             {
                 keptOpen = true;
@@ -746,7 +839,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         if (session != null)
             session.Close();
         else if (!IsServerProcess())
-            SceneManager.LoadScene("Title");
+            SceneManager.LoadScene(Hd2Lobby.PracticeHome ? Hd2Lobby.SceneName : "Title");
     }
 
     public void Close()
@@ -754,7 +847,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         // The room outlives its matches.
         if (mode == GameMode.Server)
         {
-            NextMatch();
+            GoTo(Hd2Lobby.SceneName, stageMode, "Lobby");
             return;
         }
 
@@ -774,13 +867,52 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
         SceneManager.LoadScene("Title");
     }
 
-    // Server: the match is over and its players have gone back to their ships. Loads the map
-    // again, which resets the score, bots, pickups and night roll. Anyone who joined in
-    // the meantime reloads with it, and gets a new body once their map is ready.
-    void NextMatch()
+    /// <summary>Server: the Lobby's vote is decided and someone pressed the button.</summary>
+    public static void StartMatch(Hd2Lobby.Option option)
+    {
+        if (Hosting)
+            active.GoTo(option.Scene, option.Mode, Hd2Lobby.Columns[option.Column] + "|" + option.Label);
+    }
+
+    // Server: tells this player which map and game mode the room is on or going to.
+    void TellStage(PlayerRef player)
+    {
+        runner.SendReliableDataToPlayer(player, StageKey, new[] { stage, (byte)stageScene, (byte)stageMode });
+    }
+
+    /// <summary>Client: false until the server has named the game mode of this map; then it is selected.</summary>
+    public bool KnowsStage(int buildIndex)
+    {
+        if (mode != GameMode.Client)
+            return true;
+        if (stageScene != buildIndex)
+            return false;
+        Hd2GameMode.Selected = stageMode;
+        return true;
+    }
+
+    // Server: takes the whole room to another map, the Lobby or a match. Everyone stays connected
+    // and gets a new body once their map is ready, as does anyone who joins in the meantime.
+    void GoTo(string map, Hd2GameMode.Mode next, string label)
     {
         if (!sceneReady || runner == null || !runner.IsRunning)
             return;
+        int index = BuildIndex(map);
+        if (index < 0)
+        {
+            Debug.LogError("Hd2 " + map + " is not in the build.");
+            return;
+        }
+
+        stage++;
+        stageScene = index;
+        stageMode = next;
+        stageLabel = label;
+        listDirty = true;
+        Hd2GameMode.Selected = next;
+        for (int i = 0; i < members.Count; i++)
+            TellStage(members[i]);
+
         sceneReady = false;
         for (int i = 0; i < bodies.Count; i++)
         {
@@ -796,13 +928,15 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
 
         if (Hd2NetMatch.Current != null)
             runner.Despawn(Hd2NetMatch.Current.Object);
+        if (Hd2NetLobby.Current != null)
+            runner.Despawn(Hd2NetLobby.Current.Object);
         bodies.Clear();
         botBodies.Clear();
         spawnedPlayers.Clear();
         ready.Clear();
-        spawnCount = 0;
-        Debug.Log("Hd2 room " + room.Name + " starts a new match");
-        runner.LoadScene(SceneRef.FromIndex(SceneManager.GetActiveScene().buildIndex), LoadSceneMode.Single);
+        seats.Clear();
+        Debug.Log("Hd2 room " + room.Name + " goes to " + label);
+        runner.LoadScene(SceneRef.FromIndex(index), LoadSceneMode.Single);
     }
 
     public void OnSceneLoadDone(NetworkRunner runner)
@@ -818,7 +952,7 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
             // living player in every round. A plain camera watches instead.
             StandDownLocalRig();
             EnsureView();
-            SpawnMatch();
+            SpawnState();
             ShowRoomLabel();
             ApplyLabel();
             for (int i = 0; i < ready.Count; i++)
@@ -878,7 +1012,17 @@ public class Hd2Session : MonoBehaviour, INetworkRunnerCallbacks
     public void OnUserSimulationMessage(NetworkRunner runner, SimulationMessagePtr message) { }
     public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
     {
-        if (runner == null || !runner.IsServer || key != ReadyKey)
+        if (runner == null)
+            return;
+        if (key == StageKey && !runner.IsServer && data.Length >= 3)
+        {
+            stage = data[0];
+            stageScene = data[1];
+            stageMode = (Hd2GameMode.Mode)data[2];
+            return;
+        }
+
+        if (!runner.IsServer || key != ReadyKey || data.Length < 1 || data[0] != stage)
             return;
         if (!Listed(ready, player))
             ready.Add(player);

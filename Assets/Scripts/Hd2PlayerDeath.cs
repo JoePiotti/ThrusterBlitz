@@ -484,8 +484,33 @@ public class Hd2PlayerDeath : MonoBehaviour
             hud.BeginLife();
     }
 
+    /// <summary>Empties both hands (Hd2Lobby, outside the practice bases).</summary>
+    public void Disarm()
+    {
+        ClearHand(Hand("RightHand"));
+        ClearHand(Hand("LeftHand"));
+    }
+
+    static void ClearHand(Transform hand)
+    {
+        if (hand != null)
+            ClearGuns(hand);
+    }
+
+    /// <summary>Puts the starting pistols back in both hands.</summary>
+    public void Rearm()
+    {
+        RestoreStartingPistols();
+    }
+
     void RestoreStartingPistols()
     {
+        if (Hd2Lobby.Unarmed(locomotion))
+        {
+            Disarm();
+            return;
+        }
+
         RestoreHand(Hand("RightHand"), rightPistol);
         RestoreHand(Hand("LeftHand"), leftPistol);
     }

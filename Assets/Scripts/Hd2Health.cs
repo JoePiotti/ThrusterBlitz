@@ -85,6 +85,15 @@ public class Hd2Health : MonoBehaviour
         if (amount <= 0f || health <= 0f)
             return;
 
+        // Nobody is hurt in the Lobby, only its practice dummies.
+        if (Hd2Lobby.Present && GetComponent<Hd2PracticeBot>() == null)
+        {
+            LastAttacker = null;
+            blastArmed = false;
+            pendingHeadHit = false;
+            return;
+        }
+
         if (playerShot && IsAlly(LastAttacker))
         {
             LastAttacker = null;

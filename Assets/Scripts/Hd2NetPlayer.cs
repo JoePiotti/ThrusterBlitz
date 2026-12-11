@@ -1123,11 +1123,13 @@ public class Hd2NetPlayer : NetworkBehaviour
         Hd2Body avatar = player.GetComponent<Hd2Body>();
         if (avatar != null)
             avatar.SetArmorColor(player.teamColor);
-        player.ReturnToBase();
-        // Rounds put this player back where the server seated their body, on their team's side.
+        // This player stands where the server seated their body, now and at every round's start.
+        // Pinned first: without a seat they would go to the team's point nearest the scene's own
+        // player, which is the same one for everybody.
         Hd2Health life = player.GetComponent<Hd2Health>();
         if (life != null)
             life.PinSpawn(transform.position, transform.rotation);
+        player.ReturnToBase();
     }
 
     void BuildBody()

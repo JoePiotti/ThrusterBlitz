@@ -273,7 +273,8 @@ public class Hd2UserMenu : MonoBehaviour
             TryHand(right, Hd2ControlMap.Button.RightTrigger, cam);
     }
 
-    static Vector3 HandPointer(Transform hand)
+    /// <summary>Which way a hand points: along its weapon's barrel, or where one would point.</summary>
+    public static Vector3 HandPointer(Transform hand)
     {
         // The controller's forward axis points up the grip. The barrel is level
         // with the hand: the muzzle's forward, which is the gun's local -Y.

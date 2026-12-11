@@ -48,17 +48,38 @@ public static class Hd2NetSetup
         Debug.Log("Hd2 net match saved.");
     }
 
-    [MenuItem("HD2/Server Room/Elimination")]
-    static void RoomElimination() => SessionState.SetString(Hd2Session.ServerRoomKey, "hd2-elimination");
+    const string LobbyPath = "Assets/Resources/Hd2NetLobby.prefab";
 
-    [MenuItem("HD2/Server Room/Elimination", true)]
-    static bool RoomEliminationCheck() => Check("HD2/Server Room/Elimination", "hd2-elimination");
+    /// <summary>The Lobby's votes, timer and winner, spawned while a room is in the Lobby (Hd2NetLobby).</summary>
+    [MenuItem("HD2/Create Net Lobby")]
+    public static void CreateLobby()
+    {
+        var lobby = new GameObject("Hd2NetLobby");
+        lobby.AddComponent<NetworkObject>();
+        lobby.AddComponent<Hd2NetLobby>();
+        PrefabUtility.SaveAsPrefabAsset(lobby, LobbyPath);
+        Object.DestroyImmediate(lobby);
+        NetworkProjectConfigUtilities.RebuildPrefabTable();
+        Debug.Log("Hd2 net lobby saved.");
+    }
 
-    [MenuItem("HD2/Server Room/Team Deathmatch")]
-    static void RoomDeathmatch() => SessionState.SetString(Hd2Session.ServerRoomKey, "hd2-deathmatch");
+    [MenuItem("HD2/Server Room/Thruster Blitz 1")]
+    static void Room1() => SessionState.SetString(Hd2Session.ServerRoomKey, Hd2Session.Rooms[0].Name);
 
-    [MenuItem("HD2/Server Room/Team Deathmatch", true)]
-    static bool RoomDeathmatchCheck() => Check("HD2/Server Room/Team Deathmatch", "hd2-deathmatch");
+    [MenuItem("HD2/Server Room/Thruster Blitz 1", true)]
+    static bool Room1Check() => Check("HD2/Server Room/Thruster Blitz 1", Hd2Session.Rooms[0].Name);
+
+    [MenuItem("HD2/Server Room/Thruster Blitz 2")]
+    static void Room2() => SessionState.SetString(Hd2Session.ServerRoomKey, Hd2Session.Rooms[1].Name);
+
+    [MenuItem("HD2/Server Room/Thruster Blitz 2", true)]
+    static bool Room2Check() => Check("HD2/Server Room/Thruster Blitz 2", Hd2Session.Rooms[1].Name);
+
+    [MenuItem("HD2/Server Room/Thruster Blitz 3")]
+    static void Room3() => SessionState.SetString(Hd2Session.ServerRoomKey, Hd2Session.Rooms[2].Name);
+
+    [MenuItem("HD2/Server Room/Thruster Blitz 3", true)]
+    static bool Room3Check() => Check("HD2/Server Room/Thruster Blitz 3", Hd2Session.Rooms[2].Name);
 
     static bool Check(string path, string room)
     {

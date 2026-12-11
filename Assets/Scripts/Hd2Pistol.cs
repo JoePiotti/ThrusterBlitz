@@ -311,6 +311,9 @@ public class Hd2Pistol : MonoBehaviour, IHd2NetGun
 
     void OnDisable()
     {
+        // Put away mid-charge: it doesn't come back charged.
+        triggerPressedAt = -1f;
+        chargeWaiting = false;
         StopChargeRumble();
         StopCharge();
         Dispose(ref triggerAction);
@@ -460,6 +463,8 @@ public class Hd2Pistol : MonoBehaviour, IHd2NetGun
 
     public void BotTap()
     {
+        if (!enabled)
+            return;
         waitForTriggerRelease = false;
         StopCharge();
         triggerPressedAt = -1f;

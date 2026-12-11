@@ -543,7 +543,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
 
     void CreateBodyAudio()
     {
-        walkLoop = LoopVoice("Audio/RobotWalk", 0.32f);
+        walkLoop = LoopVoice("Audio/RobotWalk", Hd2Locomotion.WalkVolume);
         grindLoop = LoopVoice("Audio/RailGrindLoop", 0.5f);
         thrustLoop = LoopVoice("Audio/JumpThrust", 1f);
         blitzSource = ShotVoice("Audio/RobotBlitz");
@@ -600,7 +600,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             bool fast = (mode == Mode.Combat && combat == CombatKind.Sprint)
                 || (domination && mode == Mode.Wander && !retreating);
             walkLoop.pitch = fast ? 1.55f : 1f;
-            walkLoop.volume = 0.32f;
+            walkLoop.volume = Hd2Locomotion.WalkVolume;
         }
 
         bool onRail = !dead && grinding && grindRail != null;
@@ -991,6 +991,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
             StopBlitzTrail();
             blitzPending = false;
             blitzSmokeUntil = 0f;
+            // Choose a job, and a way across, afresh after respawning.
+            flagJob = FlagJob.Defend;
+            flagPlanAt = 0f;
             RetractPress();
             ReleaseGuns();
             UpdateBodyAudio();
@@ -1145,8 +1148,8 @@ public partial class Hd2EnemyBot : MonoBehaviour
     {
         if (health == null || health.maxHealth <= 0f)
             return;
-        // The base is too far from the hill to walk home and heal.
-        if (Hd2KingOfTheHill.Playing)
+        // The base is too far from the hill or the enemy flag to walk home and heal.
+        if (Hd2KingOfTheHill.Playing || Hd2CaptureTheFlag.Playing)
             return;
 
         float frac = health.Health / health.maxHealth;
@@ -1190,6 +1193,12 @@ public partial class Hd2EnemyBot : MonoBehaviour
         if (Hd2KingOfTheHill.Playing)
         {
             TickHill();
+            return;
+        }
+
+        if (Hd2CaptureTheFlag.Playing)
+        {
+            TickFlag();
             return;
         }
 
@@ -2565,7 +2574,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
             return;
         }
 
-        if (combat == CombatKind.Blitz)
+        // Someone carrying a flag home doesn't jump around an enemy.
+        bool carryingFlag = Hd2CaptureTheFlag.Playing && flagJob == FlagJob.Carry;
+        if (combat == CombatKind.Blitz && !carryingFlag)
         {
             moveDir = Vector3.zero;
             if (!combatBlitzSent && !traveling && meter != null && meter.Charges >= 1f)
@@ -2650,7 +2661,9 @@ public partial class Hd2EnemyBot : MonoBehaviour
 
         Hd2TeamButton point = ChoosePoint();
         Hd2Hill hill = Hd2KingOfTheHill.Hill;
+        Hd2Flag enemyFlag = Hd2CaptureTheFlag.FlagOf(EnemyOf(team));
         Vector3 toward = hill != null ? Flat(hill.Center - transform.position)
+            : enemyFlag != null ? Flat(enemyFlag.Home - transform.position)
             : point != null ? Flat(point.transform.position - transform.position)
             : Flat(transform.forward);
         if (toward.sqrMagnitude < 0.0001f)
@@ -2828,6 +2841,12 @@ public partial class Hd2EnemyBot : MonoBehaviour
         if (Hd2KingOfTheHill.Playing)
         {
             HoldHillWhileFighting();
+            return;
+        }
+
+        if (Hd2CaptureTheFlag.Playing)
+        {
+            FollowFlagWhileFighting();
             return;
         }
 
@@ -3838,6 +3857,8 @@ public partial class Hd2EnemyBot : MonoBehaviour
     {
         if (Hd2KingOfTheHill.Playing)
             return OnFoughtHill(other);
+        if (Hd2CaptureTheFlag.Playing)
+            return OnFoughtFlag(other);
 
         var points = Hd2TeamButton.All;
         float ox = other.position.x;
@@ -4450,7 +4471,7 @@ public partial class Hd2EnemyBot : MonoBehaviour
             return;
 
         float speed = WalkSpeed;
-        if (Hd2Shootout.Present && mode == Mode.Combat)
+        if ((Hd2Shootout.Present || FlagUrgent) && mode == Mode.Combat)
             speed = ObjectiveSpeed;
         else if ((domination || payloadRole != Hd2PayloadRole.None || Hd2PayloadRace.Present) && mode == Mode.Wander)
             speed = retreating ? SidestepSpeed : ObjectiveSpeed;
@@ -4956,6 +4977,8 @@ public partial class Hd2EnemyBot : MonoBehaviour
 
     bool CanReach(Component source, Transform hand)
     {
+        if (Hd2Flag.InHand(hand))
+            return false;
         Transform sphere = source.transform.Find("Sphere");
         Vector3 center = sphere != null ? sphere.position : PickupPoint(source);
         float radius = sphere != null ? Mathf.Abs(sphere.lossyScale.x) * 0.5f : 0.35f;

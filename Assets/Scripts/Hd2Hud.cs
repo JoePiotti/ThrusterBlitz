@@ -739,6 +739,9 @@ public class Hd2Hud : MonoBehaviour
 
     void RefreshDomination()
     {
+        // The Lobby's start button is no control point, and there is no score or clock.
+        if (Hd2Lobby.Present)
+            return;
         if (!dominationReady)
         {
             bool shootout = Hd2Shootout.Present;
@@ -757,7 +760,7 @@ public class Hd2Hud : MonoBehaviour
             }
 
             bool race = Hd2PayloadRace.Present;
-            if (!shootout && !race && !Hd2KingOfTheHill.Playing && buttonA == null && buttonB == null && buttonC == null)
+            if (!shootout && !race && !Hd2KingOfTheHill.Playing && !Hd2CaptureTheFlag.Playing && buttonA == null && buttonB == null && buttonC == null)
                 return;
 
             Transform parent = view != null ? view : transform;
@@ -988,7 +991,7 @@ public class Hd2Hud : MonoBehaviour
     // Elimination: DRAW (or another note) under the clock until the next round.
     void RefreshRoundNote()
     {
-        string note = Hd2Elimination.Active ? Hd2Elimination.HudNote : null;
+        string note = Hd2Elimination.Active ? Hd2Elimination.HudNote : Hd2CaptureTheFlag.HudNote;
         bool show = !string.IsNullOrEmpty(note) && side != Side.None;
         if (!show)
         {

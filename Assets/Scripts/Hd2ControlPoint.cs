@@ -8,7 +8,8 @@ using UnityEngine;
 /// still playing. When a score passes the other team, and that other score is already
 /// above zero, the lead line waits until the current announcer clip finishes.
 /// The countered clip does not play.
-/// King of the Hill (Hd2KingOfTheHill) is this mode with a moving area instead of the button.
+/// King of the Hill (Hd2KingOfTheHill) is this mode with a moving area instead of the button,
+/// and Capture the Flag (Hd2CaptureTheFlag) is this match with flags instead.
 /// </summary>
 [DefaultExecutionOrder(100)]
 public class Hd2ControlPoint : MonoBehaviour
@@ -45,7 +46,7 @@ public class Hd2ControlPoint : MonoBehaviour
     float matchEndsAt;
     bool finalWarned;
 
-    // What King of the Hill changes.
+    // What King of the Hill and Capture the Flag change.
     protected virtual int GoalPoints => PointsToWin;
     protected virtual float LengthSeconds => MatchSeconds;
 
@@ -209,7 +210,7 @@ public class Hd2ControlPoint : MonoBehaviour
         Play(owner == Hd2Team.Red ? redTaken : blueTaken);
     }
 
-    void Play(AudioClip clip)
+    protected void Play(AudioClip clip)
     {
         if (voice == null || clip == null)
             return;
@@ -302,7 +303,7 @@ public class Hd2ControlPoint : MonoBehaviour
         }
     }
 
-    bool Award(Hd2Team team)
+    protected bool Award(Hd2Team team)
     {
         int redBefore = RedPoints;
         int blueBefore = BluePoints;

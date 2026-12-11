@@ -21,10 +21,6 @@ public class Hd2MainMenu : MonoBehaviour
     const float TabWidth = 280f;
     const float PageLeft = TabWidth + 40f;
     const float PageWidth = PixelsWide - PageLeft - 32f;
-    const string MapScene = "Shootout";
-    const string PayloadRaceScene = "PayloadRace";
-    const string FortressScene = "Fortress";
-    const string RoswellScene = "Roswell";
 
     // Server list: eleven rows fit above the Create Server button.
     const float RowStep = 62f;
@@ -59,16 +55,17 @@ public class Hd2MainMenu : MonoBehaviour
         public bool centered;
     }
 
-    struct Server
+    // One line of the server list. The lines are made once and filled from Hd2ServerList.
+    sealed class ServerRow
     {
-        public string name;
-        public string map;
-        public Hd2GameMode.Mode mode;
-        public int players;
-        public int capacity;
-        public bool online;
-        public Hd2Session.Room room; // the online room to join
-        public string modeLabel; // shown instead of the mode's name (test maps)
+        public GameObject root;
+        public TMP_Text name;
+        public TMP_Text map;
+        public TMP_Text mode;
+        public TMP_Text players;
+        public GameObject join;
+        public string session;
+        public string label;
     }
 
     sealed class KeyCap
@@ -101,15 +98,16 @@ public class Hd2MainMenu : MonoBehaviour
     readonly List<Click> clicks = new List<Click>();
     readonly List<Click> keyboardClicks = new List<Click>();
     readonly List<Click> actionClicks = new List<Click>();
-    readonly List<Click> createClicks = new List<Click>();
     readonly List<Slider> sliders = new List<Slider>();
     readonly List<GameObject> pages = new List<GameObject>();
     readonly List<Image> tabImages = new List<Image>();
     int currentTab;
     TMP_Text status;
-    GameObject createPanel;
-    Hd2GameMode.Mode createMode = Hd2GameMode.Mode.TeamDeathmatch;
-    readonly Image[] createModeImages = new Image[3];
+    const int ShownServers = 5;
+    readonly ServerRow[] serverRows = new ServerRow[ShownServers];
+    TMP_Text serverNote;
+    Hd2ServerList serverList;
+    int shownServers = -1;
 
     // profile + keyboard
     TMP_Text nameValue;
@@ -212,6 +210,7 @@ public class Hd2MainMenu : MonoBehaviour
 
     void OnDestroy()
     {
+        Hd2ServerList.Close();
         if (controls != null)
             controls.Changed -= RefreshAll;
         Hd2Identity.Changed -= RefreshProfile;
@@ -242,6 +241,7 @@ public class Hd2MainMenu : MonoBehaviour
             return;
         }
 
+        FollowServers();
         if (KeyboardOpen)
             EditorKeys();
 
@@ -463,8 +463,6 @@ public class Hd2MainMenu : MonoBehaviour
     {
         if (KeyboardOpen)
             return First(keyboardClicks, point, true);
-        if (createPanel != null && createPanel.activeSelf)
-            return First(createClicks, point, true);
         if (actionList != null && actionList.activeSelf)
         {
             Click inList = First(actionClicks, point, false);
@@ -650,8 +648,6 @@ public class Hd2MainMenu : MonoBehaviour
     {
         currentTab = index;
         HideActionList();
-        if (createPanel != null)
-            createPanel.SetActive(false);
         for (int i = 0; i < pages.Count; i++)
         {
             pages[i].SetActive(i == index);
@@ -668,179 +664,139 @@ public class Hd2MainMenu : MonoBehaviour
     }
 
     // ================================================================ Multiplayer
+    // Top: the servers running right now, each one a room whose players stay together, from the
+    // Lobby to a match and back. Bottom: the same maps and modes alone, with bots.
     void BuildMultiplayer(RectTransform page)
     {
         Heading(page, "Servers", 0f);
-        float[] columns = { 0f, 400f, 620f, 900f, 1060f };
-        string[] headers = { "Server", "Map", "Game mode", "Players", "" };
+        status = MakeText(page, "", 22, TextAnchor.MiddleRight, new Color(1f, 0.86f, 0.4f, 1f));
+        Place(status.rectTransform, 300f, -4f, PageWidth - 300f, 40f);
+
+        float[] columns = { 0f, 400f, 600f, 900f, 1078f };
+        string[] headers = { "Server", "Now playing", "Game mode", "Players" };
         for (int i = 0; i < headers.Length; i++)
         {
             var label = MakeText(page, headers[i], 22, TextAnchor.MiddleLeft, HeaderColor);
-            Place(label.rectTransform, columns[i] + 16f, -64f, 220f, 32f);
+            Place(label.rectTransform, columns[i] + 16f, -52f, 220f, 32f);
         }
 
-        var servers = new List<Server>
+        for (int i = 0; i < ShownServers; i++)
         {
-            new Server { name = "Practice Arena 1", map = MapScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10 },
-            new Server { name = "Practice Arena 2", map = MapScene, mode = Hd2GameMode.Mode.Elimination, players = 1, capacity = 10 },
-            new Server { name = "Practice Arena 3", map = MapScene, mode = Hd2GameMode.Mode.ControlPoint, players = 1, capacity = 10 },
-            // Work-in-progress map, offline only, for feeling out its scale.
-            new Server { name = "Payload Race (test)", map = PayloadRaceScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10, modeLabel = "Payload Race" },
-            // Capture-the-flag greybox, offline only. Plays like Team Death Match until the CTF rules exist.
-            new Server { name = "Fortress (test)", map = FortressScene, mode = Hd2GameMode.Mode.CaptureTheFlag, players = 1, capacity = 10 },
-            new Server { name = "Fortress Hill (test)", map = FortressScene, mode = Hd2GameMode.Mode.KingOfTheHill, players = 1, capacity = 10 },
-            // Crash-site greybox, offline only.
-            new Server { name = "Roswell (test)", map = RoswellScene, mode = Hd2GameMode.Mode.TeamDeathmatch, players = 1, capacity = 10 },
-            new Server { name = "Roswell Point (test)", map = RoswellScene, mode = Hd2GameMode.Mode.ControlPoint, players = 1, capacity = 10 },
-            new Server { name = "Roswell Hill (test)", map = RoswellScene, mode = Hd2GameMode.Mode.KingOfTheHill, players = 1, capacity = 10 },
-        };
-        // Online rooms, each run by its own server (Hd2Session.Rooms). Shown above the test maps.
-        int testMaps = servers.FindIndex(s => s.map == PayloadRaceScene);
-        for (int i = 0; i < Hd2Session.Rooms.Length; i++)
-        {
-            Hd2Session.Room room = Hd2Session.Rooms[i];
-            servers.Insert(testMaps + i, new Server { name = room.Label, map = room.Scene, mode = room.Mode, players = -1, capacity = 10, online = true, room = room });
-        }
-
-        for (int r = 0; r < servers.Count; r++)
-        {
-            Server server = servers[r];
-            float y = -104f - r * RowStep;
-            var row = MakeImage(page, r % 2 == 0 ? new Color(0.09f, 0.11f, 0.15f, 1f) : new Color(0.07f, 0.085f, 0.12f, 1f));
-            Place(row.rectTransform, 0f, y, PageWidth, RowHeight);
-            Cell(row.rectTransform, server.name, columns[0]);
-            Cell(row.rectTransform, server.map, columns[1]);
-            Cell(row.rectTransform, string.IsNullOrEmpty(server.modeLabel) ? ModeLabel(server.mode) : server.modeLabel, columns[2]);
-            Cell(row.rectTransform, server.players < 0 ? "? / " + server.capacity : server.players + " / " + server.capacity, columns[3]);
-            bool full = server.players >= server.capacity;
-            if (full)
-            {
-                Cell(row.rectTransform, "Full", columns[4]);
-                continue;
-            }
-
-            var join = MakeImage(row.rectTransform, JoinColor);
+            var row = new ServerRow();
+            var back = MakeImage(page, i % 2 == 0 ? new Color(0.09f, 0.11f, 0.15f, 1f) : new Color(0.07f, 0.085f, 0.12f, 1f));
+            Place(back.rectTransform, 0f, -88f - i * RowStep, PageWidth, RowHeight);
+            row.root = back.gameObject;
+            row.name = Cell(back.rectTransform, "", columns[0]);
+            row.map = Cell(back.rectTransform, "", columns[1]);
+            row.mode = Cell(back.rectTransform, "", columns[2]);
+            row.players = Cell(back.rectTransform, "", columns[3]);
+            var join = MakeImage(back.rectTransform, JoinColor);
             Place(join.rectTransform, columns[4], -5f, 150f, RowHeight - 10f);
             Stretch(MakeText(join.rectTransform, "Join", 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
-            Server captured = server;
-            clicks.Add(new Click { rect = join.rectTransform, action = () => JoinServer(captured) });
+            row.join = join.gameObject;
+            clicks.Add(new Click { rect = join.rectTransform, action = () => JoinServer(row) });
+            row.root.SetActive(false);
+            serverRows[i] = row;
         }
 
-        status = MakeText(page, "", 22, TextAnchor.MiddleLeft, new Color(1f, 0.86f, 0.4f, 1f));
-        Place(status.rectTransform, 0f, -104f - servers.Count * RowStep - 4f, PageWidth - 300f, 40f);
+        serverNote = MakeText(page, "", 26, TextAnchor.MiddleLeft, HintColor);
+        Place(serverNote.rectTransform, 16f, -100f, PageWidth - 32f, 50f);
 
-        var create = MakeImage(page, OnColor);
-        Place(create.rectTransform, PageWidth - 280f, -810f, 280f, 70f);
-        Stretch(MakeText(create.rectTransform, "Create Server", 26, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
-        clicks.Add(new Click { rect = create.rectTransform, action = OpenCreate });
+        // Practice: every mode that works on one headset, from the Lobby's own table.
+        Heading(page, "Practice", -422f);
+        var about = MakeText(page, "On this headset, with bots filling both teams", 22, TextAnchor.MiddleLeft, HintColor);
+        Place(about.rectTransform, 170f, -422f, 700f, 48f);
+        var lobby = MakeImage(page, OnColor);
+        Place(lobby.rectTransform, PageWidth - 260f, -418f, 260f, 54f);
+        Stretch(MakeText(lobby.rectTransform, "Enter the Lobby", 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
+        clicks.Add(new Click { rect = lobby.rectTransform, action = () => StartLocal(Hd2GameMode.Selected, Hd2Lobby.SceneName) });
 
-        BuildCreatePanel(page);
+        const float gap = 24f;
+        float wide = (PageWidth - gap * (Hd2Lobby.Columns.Length - 1)) / Hd2Lobby.Columns.Length;
+        var used = new int[Hd2Lobby.Columns.Length];
+        for (int c = 0; c < Hd2Lobby.Columns.Length; c++)
+        {
+            var label = MakeText(page, Hd2Lobby.Columns[c], 24, TextAnchor.MiddleLeft, HeaderColor);
+            Place(label.rectTransform, c * (wide + gap) + 4f, -486f, wide, 36f);
+        }
+
+        foreach (Hd2Lobby.Option option in Hd2Lobby.Options)
+        {
+            if (!option.Playable(false))
+                continue;
+            var cell = MakeImage(page, OffColor);
+            Place(cell.rectTransform, option.Column * (wide + gap), -528f - used[option.Column] * RowStep, wide, RowHeight);
+            used[option.Column]++;
+            Stretch(MakeText(cell.rectTransform, option.Label, 24, TextAnchor.MiddleLeft, Color.white).rectTransform, 18f);
+            Hd2Lobby.Option picked = option;
+            clicks.Add(new Click { rect = cell.rectTransform, action = () => StartLocal(picked.Mode, picked.Scene) });
+        }
     }
 
-    static void Cell(RectTransform row, string text, float x)
+    static TMP_Text Cell(RectTransform row, string text, float x)
     {
         var label = MakeText(row, text, 24, TextAnchor.MiddleLeft, Color.white);
         Place(label.rectTransform, x + 16f, 0f, 380f, RowHeight);
+        return label;
     }
 
-    static string ModeLabel(Hd2GameMode.Mode mode)
+    // Looks for servers while this page is open and nothing is loading.
+    void FollowServers()
     {
-        switch (mode)
+        bool want = currentTab == 0 && !joining && !loading;
+        if (!want)
         {
-            case Hd2GameMode.Mode.Elimination:
-                return "Elimination";
-            case Hd2GameMode.Mode.ControlPoint:
-                return "Control Point";
-            case Hd2GameMode.Mode.CaptureTheFlag:
-                return "Capture the Flag";
-            case Hd2GameMode.Mode.KingOfTheHill:
-                return "King of the Hill";
-            default:
-                return "Team Deathmatch";
-        }
-    }
-
-    void BuildCreatePanel(RectTransform page)
-    {
-        createPanel = new GameObject("CreateServer");
-        var rect = createPanel.AddComponent<RectTransform>();
-        rect.SetParent(page, false);
-        Place(rect, 0f, 0f, PageWidth, PixelsHigh - 48f);
-        var back = createPanel.AddComponent<Image>();
-        back.sprite = White();
-        back.color = new Color(0.05f, 0.06f, 0.09f, 0.99f);
-        back.raycastTarget = false;
-
-        Heading(rect, "Create Server", 0f);
-        var mapLabel = MakeText(rect, "Map", 26, TextAnchor.MiddleLeft, Color.white);
-        Place(mapLabel.rectTransform, 0f, -90f, 200f, 52f);
-        var map = MakeImage(rect, OnColor);
-        Place(map.rectTransform, 220f, -90f, 260f, 52f);
-        Stretch(MakeText(map.rectTransform, MapScene, 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
-
-        var modeLabel = MakeText(rect, "Game mode", 26, TextAnchor.MiddleLeft, Color.white);
-        Place(modeLabel.rectTransform, 0f, -170f, 200f, 52f);
-        for (int i = 0; i < 3; i++)
-        {
-            var mode = (Hd2GameMode.Mode)i;
-            var image = MakeImage(rect, OffColor);
-            Place(image.rectTransform, 220f + i * 280f, -170f, 260f, 52f);
-            Stretch(MakeText(image.rectTransform, ModeLabel(mode), 24, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
-            createModeImages[i] = image;
-            createClicks.Add(new Click { rect = image.rectTransform, action = () => { createMode = mode; PaintCreate(); } });
-        }
-
-        var note = MakeText(rect, "Online hosting is coming soon. For now this starts the match on this headset, with bots filling both teams.", 22, TextAnchor.UpperLeft, HintColor);
-        note.textWrappingMode = TextWrappingModes.Normal;
-        Place(note.rectTransform, 0f, -260f, PageWidth - 40f, 80f);
-
-        var cancel = MakeImage(rect, OffColor);
-        Place(cancel.rectTransform, PageWidth - 580f, -810f, 280f, 70f);
-        Stretch(MakeText(cancel.rectTransform, "Cancel", 26, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
-        createClicks.Add(new Click { rect = cancel.rectTransform, action = () => createPanel.SetActive(false) });
-
-        var go = MakeImage(rect, JoinColor);
-        Place(go.rectTransform, PageWidth - 280f, -810f, 280f, 70f);
-        Stretch(MakeText(go.rectTransform, "Create", 26, TextAnchor.MiddleCenter, Color.white).rectTransform, 4f);
-        createClicks.Add(new Click { rect = go.rectTransform, action = () => StartLocal(createMode) });
-
-        createClicks.Add(new Click { rect = rect, action = null });
-        PaintCreate();
-        createPanel.SetActive(false);
-    }
-
-    void OpenCreate()
-    {
-        createPanel.SetActive(true);
-        createPanel.transform.SetAsLastSibling();
-        PaintCreate();
-    }
-
-    void PaintCreate()
-    {
-        for (int i = 0; i < createModeImages.Length; i++)
-        {
-            if (createModeImages[i] != null)
-                createModeImages[i].color = i == (int)createMode ? OnColor : OffColor;
-        }
-    }
-
-    void JoinServer(Server server)
-    {
-        if (loading || joining)
-            return;
-        if (server.online)
-        {
-            joining = true;
-            SetStatus(Hd2Session.JoiningMessage);
-            Hd2Session.Join(server.room);
+            if (serverList != null)
+                Hd2ServerList.Close();
+            serverList = null;
             return;
         }
 
-        StartLocal(server.mode, server.map);
+        if (serverList == null)
+        {
+            serverList = Hd2ServerList.Open();
+            shownServers = -1;
+        }
+
+        if (serverList.Version == shownServers)
+            return;
+        shownServers = serverList.Version;
+        IReadOnlyList<Hd2ServerList.Row> rows = serverList.Rows;
+        for (int i = 0; i < ShownServers; i++)
+        {
+            ServerRow row = serverRows[i];
+            bool on = i < rows.Count;
+            row.root.SetActive(on);
+            if (!on)
+                continue;
+            Hd2ServerList.Row server = rows[i];
+            row.session = server.Name;
+            row.label = server.Label;
+            row.name.text = server.Label;
+            row.map.text = server.Map;
+            row.mode.text = server.Mode;
+            bool full = server.Players >= server.Capacity;
+            row.players.text = full ? "Full" : server.Players + " / " + server.Capacity;
+            row.join.SetActive(!full);
+        }
+
+        serverNote.gameObject.SetActive(rows.Count == 0);
+        serverNote.text = serverList.Failed ? "Can't reach the server list. Trying again..."
+            : serverList.Answered ? "No servers are running right now. Try a practice match below."
+            : "Looking for servers...";
     }
 
-    void StartLocal(Hd2GameMode.Mode mode, string map = MapScene)
+    void JoinServer(ServerRow row)
+    {
+        if (loading || joining || string.IsNullOrEmpty(row.session))
+            return;
+        joining = true;
+        SetStatus(Hd2Session.JoiningMessage);
+        FollowServers();
+        Hd2Session.Join(new Hd2Session.Room { Name = row.session, Label = row.label });
+    }
+
+    void StartLocal(Hd2GameMode.Mode mode, string map)
     {
         if (loading || joining)
             return;
@@ -851,7 +807,9 @@ public class Hd2MainMenu : MonoBehaviour
         }
 
         Hd2GameMode.Selected = mode;
+        Hd2Lobby.PracticeHome = false;
         loading = true;
+        FollowServers();
         HideLaser();
         SceneManager.LoadScene(map);
     }
@@ -1535,7 +1493,6 @@ public class Hd2MainMenu : MonoBehaviour
     {
         PaintOptions();
         PaintControls();
-        PaintCreate();
         RefreshProfile();
     }
 

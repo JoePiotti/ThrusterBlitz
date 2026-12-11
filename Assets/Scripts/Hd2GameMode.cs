@@ -15,7 +15,7 @@ using UnityEngine.SceneManagement;
 ///   Control Point:    Hd2ControlPoint (teams are filled and placed as in Team Death Match,
 ///                     and every bot plays the objective)
 ///   King of the Hill: Hd2KingOfTheHill, with the map's hills (Hd2Hill) under the mode's child
-///   Capture the Flag: Hd2Shootout for now (no flag rules yet, so it plays as Team Death Match)
+///   Capture the Flag: Hd2CaptureTheFlag, with the map's two flags (Hd2Flag)
 /// The title screen sets Selected before loading the map. A map that has no child for it
 /// plays its first mode. A scene without a "Game Modes" object is left alone.
 /// </summary>
@@ -102,7 +102,6 @@ public static class Hd2GameMode
         {
             case Mode.TeamDeathmatch:
             case Mode.Elimination:
-            case Mode.CaptureTheFlag:
                 if (chosen.GetComponent<Hd2Shootout>() == null)
                     chosen.gameObject.AddComponent<Hd2Shootout>();
                 break;
@@ -119,6 +118,13 @@ public static class Hd2GameMode
                 PlayObjective();
                 if (chosen.GetComponent<Hd2KingOfTheHill>() == null)
                     chosen.gameObject.AddComponent<Hd2KingOfTheHill>();
+                break;
+
+            case Mode.CaptureTheFlag:
+                Hd2Shootout.SetUpTeams();
+                PlayObjective();
+                if (chosen.GetComponent<Hd2CaptureTheFlag>() == null)
+                    chosen.gameObject.AddComponent<Hd2CaptureTheFlag>();
                 break;
         }
     }

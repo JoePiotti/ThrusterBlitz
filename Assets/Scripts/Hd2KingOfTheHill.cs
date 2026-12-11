@@ -78,8 +78,8 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
     float clearFor;
     bool contestCalled;
     float contestCalledAt = -100f;
-    Marker hillMark;
-    Marker nextMark;
+    Hd2WorldMarker hillMark;
+    Hd2WorldMarker nextMark;
 
     protected override int GoalPoints => HillGoal;
     protected override float LengthSeconds => HillMatchSeconds;
@@ -148,8 +148,8 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
         chime.clip = Resources.Load<AudioClip>("Audio/LevelUpImpact");
         movedLine = Resources.Load<AudioClip>("Audio/HillMoved");
         contestedLine = Resources.Load<AudioClip>("Audio/Contested");
-        hillMark = new Marker("Hill Marker");
-        nextMark = new Marker("Next Hill Marker");
+        hillMark = new Hd2WorldMarker("Hill Marker");
+        nextMark = new Hd2WorldMarker("Next Hill Marker");
     }
 
     void MoveOn()
@@ -298,49 +298,5 @@ public class Hd2KingOfTheHill : Hd2ControlPoint
             nextMark.Place(show, eyes, next.Top, Empty, "NEXT", Mathf.CeilToInt(SecondsLeft));
         else
             nextMark.Place(false, eyes, Vector3.zero, Empty, "", -1);
-    }
-
-    /// <summary>A label over a hill, the same size at any distance and drawn over the world.</summary>
-    class Marker
-    {
-        const float SizePerMeter = 0.0055f;
-        readonly Hd2Text label;
-        int shownMeters = -1;
-        int shownSeconds = -1;
-
-        public Marker(string name)
-        {
-            label = Hd2Text.On(new GameObject(name), true);
-            label.fontSize = 48;
-            label.characterSize = 1f;
-            label.anchor = TextAnchor.LowerCenter;
-            label.alignment = TextAlignment.Center;
-        }
-
-        public void Place(bool show, Transform eyes, Vector3 at, Color color, string title, int seconds)
-        {
-            if (label == null)
-                return;
-            if (label.gameObject.activeSelf != show)
-                label.gameObject.SetActive(show);
-            if (!show)
-                return;
-
-            at += Vector3.up * 0.6f;
-            Vector3 to = at - eyes.position;
-            float distance = to.magnitude;
-            if (distance < 0.5f)
-                return;
-            label.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to));
-            label.transform.localScale = Vector3.one * (Mathf.Max(6f, distance) * SizePerMeter);
-            label.color = Color.Lerp(color, Color.white, 0.35f);
-
-            int meters = Mathf.RoundToInt(distance);
-            if (meters == shownMeters && seconds == shownSeconds)
-                return;
-            shownMeters = meters;
-            shownSeconds = seconds;
-            label.text = seconds >= 0 ? title + " " + seconds + "\n" + meters + " m" : title + "\n" + meters + " m";
-        }
     }
 }
