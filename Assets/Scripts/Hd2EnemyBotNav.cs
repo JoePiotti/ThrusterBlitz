@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -7,6 +8,7 @@ using UnityEngine.AI;
 ///    hunting a foe behind a wall walks round to a door or ramp instead of into the wall.
 ///  - AroundWall is the fallback for any mode: a tall wall dead ahead (too high to hop)
 ///    turns the walk along the wall, to the side the goal leans to, until the way is clear.
+///  - A flag carrier's route keeps out of its own spawn room, where the flag would drop.
 /// </summary>
 public partial class Hd2EnemyBot
 {
@@ -62,8 +64,90 @@ public partial class Hd2EnemyBot
             return;
 
         navCount = navPath.GetCornersNonAlloc(navCorners);
+        if (CarryingFlag() && ThroughOwnSpawnRoom(navCorners, navCount))
+            GoRoundSpawnRoom(from, to);
         navIndex = navCount > 1 ? 1 : 0;
         navValid = navCount > 0;
+    }
+
+    // ---------------------------------------------------------------- flag carriers
+
+    static readonly List<Vector3> roundBy = new List<Vector3>();
+    static readonly Vector3[] legCorners = new Vector3[48];
+    NavMeshPath legPath;
+
+    bool CarryingFlag()
+    {
+        Hd2Flag theirs = Hd2CaptureTheFlag.FlagOf(EnemyOf(team));
+        return theirs != null && theirs.Carrier != null && theirs.Carrier == health;
+    }
+
+    // The flag can't be taken into our own spawn room: it drops at the shield. The shortest way
+    // home can lead through it (Roswell's stands are round the side of the base), so a carrier
+    // goes by a place just outside one of the shields instead.
+    void GoRoundSpawnRoom(Vector3 from, Vector3 to)
+    {
+        Hd2CaptureTheFlag.OutsideSpawnRoom(team, roundBy);
+        if (legPath == null)
+            legPath = new NavMeshPath();
+        float best = float.MaxValue;
+        Vector3 bestBy = Vector3.zero;
+        for (int i = 0; i < roundBy.Count; i++)
+        {
+            if (!Hd2BotNav.Snap(roundBy[i], out Vector3 by) || Hd2CaptureTheFlag.InSpawnRoomOf(team, by))
+                continue;
+            float first = LegLength(from, by);
+            float second = first >= 0f ? LegLength(by, to) : -1f;
+            if (second >= 0f && first + second < best)
+            {
+                best = first + second;
+                bestBy = by;
+            }
+        }
+
+        if (best == float.MaxValue)
+            return;
+        // Both legs again, end to end. They fitted alone, so only the join can run out of room.
+        navCount = 0;
+        foreach (Vector3 end in new[] { bestBy, to })
+        {
+            Vector3 start = navCount > 0 ? navCorners[navCount - 1] : from;
+            if (!NavMesh.CalculatePath(start, end, NavMesh.AllAreas, legPath))
+                return;
+            int count = legPath.GetCornersNonAlloc(legCorners);
+            for (int i = navCount > 0 ? 1 : 0; i < count && navCount < navCorners.Length; i++)
+                navCorners[navCount++] = legCorners[i];
+        }
+    }
+
+    // Walking length, or -1 with no way, or a way through our own spawn room.
+    float LegLength(Vector3 from, Vector3 to)
+    {
+        if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, legPath) || legPath.status != NavMeshPathStatus.PathComplete)
+            return -1f;
+        int count = legPath.GetCornersNonAlloc(legCorners);
+        if (ThroughOwnSpawnRoom(legCorners, count))
+            return -1f;
+        float length = 0f;
+        for (int i = 1; i < count; i++)
+            length += Vector3.Distance(legCorners[i - 1], legCorners[i]);
+        return length;
+    }
+
+    bool ThroughOwnSpawnRoom(Vector3[] corners, int count)
+    {
+        for (int i = 1; i < count; i++)
+        {
+            Vector3 a = corners[i - 1], b = corners[i];
+            int steps = Mathf.CeilToInt(Vector3.Distance(a, b) / 0.5f);
+            for (int s = 1; s <= steps; s++)
+            {
+                if (Hd2CaptureTheFlag.InSpawnRoomOf(team, Vector3.Lerp(a, b, (float)s / steps)))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Turns a walk that runs head-on into a tall wall along it instead.</summary>

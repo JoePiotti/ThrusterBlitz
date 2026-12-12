@@ -290,30 +290,68 @@ public class Hd2CaptureTheFlag : Hd2ControlPoint
         }
     }
 
+    /// <summary>Behind this team's own base shield, where a carried flag can't go.</summary>
+    public static bool InSpawnRoomOf(Hd2Team team, Vector3 feet)
+    {
+        return Playing && current.InSpawnRoom(feet, team, out _);
+    }
+
     // Behind this fighter's own base shield, and the nearest place just outside it.
     bool InSpawnRoom(Vector3 feet, Component body, out Vector3 outside)
     {
+        return InSpawnRoom(feet, Hd2SpawnField.TeamOf(body), out outside);
+    }
+
+    // A shield only speaks for the strip straight behind its face. A room can have a door in
+    // more than one wall (Roswell's base has three): standing in front of any of them is out
+    // in the open, even where the plane of another door, far off, would count it behind.
+    // Out by the nearest door.
+    bool InSpawnRoom(Vector3 feet, Hd2Team side, out Vector3 outside)
+    {
         outside = feet;
-        Hd2Team side = Hd2SpawnField.TeamOf(body);
+        bool inside = false;
+        float nearest = float.MaxValue;
         for (int i = 0; i < shields.Length; i++)
         {
             Hd2SpawnField shield = shields[i];
-            if (shield == null || shield.team != side || !shield.IsInside(feet))
+            if (shield == null || shield.team != side)
                 continue;
             Collider shape = ActiveShape(shield);
             if (shape == null)
                 continue;
             Vector3 outward = shield.Outward;
-            Vector3 onShield = feet - outward * Vector3.Dot(feet - shield.transform.position, outward);
+            float depth = Vector3.Dot(feet - shield.transform.position, outward);
+            Vector3 onShield = feet - outward * depth;
             Bounds face = shape.bounds;
             face.Expand(2f);
             if (!face.Contains(onShield))
                 continue;
+            if (!shield.IsInside(feet))
+                return false;
+            if (-depth >= nearest)
+                continue;
+            nearest = -depth;
             outside = onShield + outward * 1f;
-            return true;
+            inside = true;
         }
 
-        return false;
+        return inside;
+    }
+
+    /// <summary>Places just outside this team's base shields, for a carrier to go round by.</summary>
+    public static void OutsideSpawnRoom(Hd2Team team, List<Vector3> into)
+    {
+        into.Clear();
+        if (!Playing)
+            return;
+        for (int i = 0; i < current.shields.Length; i++)
+        {
+            Hd2SpawnField shield = current.shields[i];
+            if (shield == null || shield.team != team || ActiveShape(shield) == null)
+                continue;
+            into.Add(shield.transform.position + shield.Outward * 3f);
+            into.Add(shield.transform.position + shield.Outward * 6f);
+        }
     }
 
     // A shield can keep a switched-off collider beside the working one, with no size to measure.
