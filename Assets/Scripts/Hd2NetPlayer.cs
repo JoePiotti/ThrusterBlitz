@@ -693,6 +693,36 @@ public class Hd2NetPlayer : NetworkBehaviour
         return null;
     }
 
+    /// <summary>
+    /// Where this player's hand is as this game sees it, and whether it holds nothing. The
+    /// local player's comes from the controllers; anyone else's from their last pose report
+    /// (where their avatar's hand is drawn). Bots have no hands to offer.
+    /// </summary>
+    public bool TryGetHand(bool left, out Vector3 at, out bool empty)
+    {
+        at = Vector3.zero;
+        empty = false;
+        if (IsBot || Object == null || !Object.IsValid)
+            return false;
+        if (Object.HasInputAuthority)
+        {
+            if (owner == null)
+                owner = UnityEngine.Object.FindFirstObjectByType<Hd2Locomotion>();
+            Transform hand = owner == null ? null : left ? owner.leftHand : owner.rightHand;
+            if (hand == null)
+                return false;
+            at = hand.position;
+            empty = GunId(hand) == 0;
+            return true;
+        }
+
+        if (!posed)
+            return false;
+        at = left ? leftPos : rightPos;
+        empty = (left ? leftGun : rightGun) == 0;
+        return true;
+    }
+
     static int GunId(Transform hand)
     {
         if (hand == null)
@@ -851,6 +881,132 @@ public class Hd2NetPlayer : NetworkBehaviour
         RefineRemoteArm(false);
         PoseGripFingers(gripHandL, gunL);
         PoseGripFingers(gripHandR, gunR);
+        PoseEmptyHand(true);
+        PoseEmptyHand(false);
+    }
+
+    // The bones of a hand that closes into a fist when empty, with their rest turns.
+    sealed class Fist
+    {
+        public Vector3 fingerLocal;   // Wrist to middle knuckle, in the hand's space.
+        public Vector3 acrossLocal;   // Index knuckle to pinky knuckle.
+        public Vector3 palmLocal;     // Out of the palm.
+        public readonly System.Collections.Generic.List<Transform> joints = new System.Collections.Generic.List<Transform>();
+        public readonly System.Collections.Generic.List<Transform> next = new System.Collections.Generic.List<Transform>();
+        public readonly System.Collections.Generic.List<Quaternion> rest = new System.Collections.Generic.List<Quaternion>();
+    }
+
+    Fist fistL;
+    Fist fistR;
+    const float FistCurl = 85f;
+
+    static Fist BuildFist(Transform hand, bool right)
+    {
+        if (hand == null)
+            return null;
+        string side = right ? ".R" : ".L";
+        Transform index = Find(hand, "Index" + side);
+        Transform middle = Find(hand, "Middle" + side);
+        Transform pinky = Find(hand, "Pinky" + side);
+        if (index == null || middle == null || pinky == null)
+            return null;
+        Vector3 along = middle.position - hand.position;
+        Vector3 across = pinky.position - index.position;
+        Vector3 palm = Vector3.Cross(along, across);
+        if (along.sqrMagnitude < 0.000001f || across.sqrMagnitude < 0.000001f || palm.sqrMagnitude < 0.000001f)
+            return null;
+        // The right hand is the mirror image, so its cross product comes out the other way.
+        if (right)
+            palm = -palm;
+        var fist = new Fist
+        {
+            fingerLocal = hand.InverseTransformDirection(along).normalized,
+            acrossLocal = hand.InverseTransformDirection(across).normalized,
+            palmLocal = hand.InverseTransformDirection(palm).normalized
+        };
+        foreach (string name in new[] { "Index", "Middle", "Ring", "Pinky" })
+        {
+            Transform bone = Find(hand, name + side);
+            Transform mid = bone != null ? Find(bone, name + side + ".001") : null;
+            Transform tip = mid != null ? Find(mid, name + side + ".Tip") : null;
+            if (bone == null || mid == null || tip == null)
+                continue;
+            fist.joints.Add(bone); fist.next.Add(mid); fist.rest.Add(bone.localRotation);
+            fist.joints.Add(mid); fist.next.Add(tip); fist.rest.Add(mid.localRotation);
+        }
+        return fist;
+    }
+
+    // An empty hand (the Lobby) reaches its controller and closes into a fist round it, held
+    // the way Hd2Body holds the local player's empty hand: knuckles along the controller's -Y,
+    // index up its +Z. The wrist sits behind the fist, so the grip runs through the fist's
+    // middle, and fists bump where the controllers meet.
+    void PoseEmptyHand(bool left)
+    {
+        if (IsBot || !posed || (left ? leftGun : rightGun) != 0)
+            return;
+        Transform upper = left ? upperL : upperR;
+        Transform fore = left ? foreL : foreR;
+        Transform hand = left ? handL : handR;
+        if (upper == null || fore == null || hand == null)
+            return;
+        Fist fist = left ? fistL : fistR;
+        if (fist == null)
+            return;
+
+        Quaternion turn = left ? leftRot : rightRot;
+        Vector3 grip = turn * Vector3.forward;
+        Vector3 up = turn * Vector3.up;
+        Vector3 wrist = (left ? leftPos : rightPos) + up * 0.07f;
+        Vector3 outward = left ? -transform.right : transform.right;
+        ReachArm(upper, fore, hand, wrist, Vector3.down + outward * 0.6f - transform.forward * 0.2f);
+        hand.rotation = MapAxes(fist.fingerLocal, fist.acrossLocal, -up, -grip);
+
+        Vector3 palm = hand.TransformDirection(fist.palmLocal);
+        for (int i = 0; i < fist.joints.Count; i++)
+        {
+            Transform joint = fist.joints[i];
+            joint.localRotation = fist.rest[i];
+            Vector3 dir = fist.next[i].position - joint.position;
+            Vector3 axis = Vector3.Cross(dir, palm);
+            if (dir.sqrMagnitude < 0.0000001f || axis.sqrMagnitude < 0.0000001f)
+                continue;
+            joint.rotation = Quaternion.AngleAxis(FistCurl, axis.normalized) * joint.rotation;
+        }
+    }
+
+    // Two-bone reach: the elbow bends toward the pole so the wrist lands on the target
+    // (or as near as the arm allows).
+    static void ReachArm(Transform upper, Transform fore, Transform hand, Vector3 target, Vector3 pole)
+    {
+        Vector3 shoulder = upper.position;
+        float a = Vector3.Distance(shoulder, fore.position);
+        float b = Vector3.Distance(fore.position, hand.position);
+        Vector3 toTarget = target - shoulder;
+        if (a < 0.001f || b < 0.001f || toTarget.sqrMagnitude < 0.000001f)
+            return;
+        float d = Mathf.Clamp(toTarget.magnitude, Mathf.Abs(a - b) + 0.001f, a + b - 0.001f);
+        Vector3 dir = toTarget.normalized;
+        float x = (a * a - b * b + d * d) / (2f * d);
+        float h = Mathf.Sqrt(Mathf.Max(0f, a * a - x * x));
+        Vector3 bend = Vector3.ProjectOnPlane(pole, dir);
+        if (bend.sqrMagnitude < 0.000001f)
+            bend = Vector3.ProjectOnPlane(Vector3.down, dir);
+        Vector3 elbow = shoulder + dir * x + bend.normalized * h;
+        upper.rotation = Quaternion.FromToRotation(fore.position - shoulder, elbow - shoulder) * upper.rotation;
+        fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, target - fore.position) * fore.rotation;
+    }
+
+    static Quaternion MapAxes(Vector3 fromPrimary, Vector3 fromSecondary, Vector3 toPrimary, Vector3 toSecondary)
+    {
+        Vector3 from = fromPrimary.normalized;
+        Vector3 to = toPrimary.normalized;
+        Vector3 fromSide = Vector3.ProjectOnPlane(fromSecondary, from);
+        Vector3 toSide = Vector3.ProjectOnPlane(toSecondary, to);
+        Quaternion swing = Quaternion.FromToRotation(from, to);
+        if (fromSide.sqrMagnitude < 0.000001f || toSide.sqrMagnitude < 0.000001f)
+            return swing;
+        return Quaternion.FromToRotation(swing * fromSide.normalized, toSide.normalized) * swing;
     }
 
     // Baked guns put the hand exactly on the Wrist marker; the fingers follow the markers.
@@ -907,6 +1063,8 @@ public class Hd2NetPlayer : NetworkBehaviour
         restShinL = Local(shinL);
         restThighR = Local(thighR);
         restShinR = Local(shinR);
+        fistL = BuildFist(handL, false);
+        fistR = BuildFist(handR, true);
         if (handL != null && handR != null)
         {
             gripHandL = new Hd2GripHand(handL, false);
@@ -1076,6 +1234,8 @@ public class Hd2NetPlayer : NetworkBehaviour
     {
         switch (gun)
         {
+            // An empty hand (the Lobby): nothing to show.
+            case 0: return null;
             case 1: return pistolPrefab;
             case 2: return smgPrefab;
             case 3: return shotgunPrefab;

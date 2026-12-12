@@ -45,6 +45,29 @@ public class Hd2HitSounds : MonoBehaviour
         whackFrame = Time.frameCount;
     }
 
+    /// <summary>
+    /// The thunk out in the world at a point, for everyone near it to hear (a fist bump),
+    /// not in the ears of the player who landed a hit.
+    /// </summary>
+    public static void PlayAt(Vector3 at)
+    {
+        if (thunk == null)
+            thunk = Resources.Load<AudioClip>("Audio/HitThunk");
+        if (thunk == null)
+            return;
+        var speaker = new GameObject("Thunk");
+        speaker.transform.position = at;
+        AudioSource source = speaker.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.spatialBlend = 1f;
+        source.dopplerLevel = 0f;
+        source.minDistance = 1.5f;
+        source.maxDistance = 25f;
+        source.rolloffMode = AudioRolloffMode.Linear;
+        source.PlayOneShot(thunk, ThunkVolume);
+        Destroy(speaker, thunk.length + 0.1f);
+    }
+
     static void Ensure()
     {
         if (instance != null)

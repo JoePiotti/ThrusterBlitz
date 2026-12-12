@@ -141,6 +141,7 @@ public class Hd2Lobby : MonoBehaviour
     void Awake()
     {
         Live = this;
+        gameObject.AddComponent<Hd2FistBump>();
         if (startButton != null)
         {
             buttonUp = startButton.transform.localPosition;
