@@ -255,7 +255,7 @@ public class Hd2Shootout : MonoBehaviour
     }
 
     /// <summary>
-    /// Fills each team to five with bots (two easy, two medium, one hard), splits the
+    /// Fills each team to five with bots (two hard, two medium, one easy), splits the
     /// players between the teams, and puts everyone on their team's spawn points. Used by
     /// every team mode on a map (Team Death Match, Elimination, Control Point).
     /// </summary>
@@ -320,13 +320,14 @@ public class Hd2Shootout : MonoBehaviour
         PlaceSide(Hd2Team.Blue, players, bots, spawns);
     }
 
+    // Each team's bots: two hard, two medium, one easy.
     static readonly Hd2BotDifficulty[] FullRoster =
     {
-        Hd2BotDifficulty.Easy,
-        Hd2BotDifficulty.Easy,
+        Hd2BotDifficulty.Hard,
+        Hd2BotDifficulty.Hard,
         Hd2BotDifficulty.Medium,
         Hd2BotDifficulty.Medium,
-        Hd2BotDifficulty.Hard
+        Hd2BotDifficulty.Easy
     };
 
     static void FillRosters()
